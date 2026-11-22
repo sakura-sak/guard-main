@@ -42,6 +42,24 @@ describe("document-matches-data", () => {
     ])
   })
 
+  it("does not list borrowings when originality is 100", async () => {
+    prismaMock.document.findUnique.mockResolvedValue(
+      docRow({
+        originalityPercent: 100,
+        plagiarismPercentMl: 0,
+        localPlagiarismPercent: 0,
+        aiPercentMl: 0,
+        signaturePayload: { minhash: Array.from({ length: 128 }, () => 1), shingleCount: 10 },
+      }),
+    )
+    prismaMock.document.findMany.mockResolvedValue([])
+    const data = await getDocumentMatchesData(42)
+    expect(data).not.toBeNull()
+    expect(data!.originalityPercent).toBe(100)
+    expect(data!.plagiarismPercent).toBe(0)
+    expect(data!.borrowMatches).toEqual([])
+  })
+
   it("returns null when document is missing", async () => {
     prismaMock.document.findUnique.mockResolvedValueOnce(null)
     expect(await getDocumentMatchesData(1)).toBeNull()

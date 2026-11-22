@@ -144,7 +144,8 @@
 
   /**
    * Upload & enqueue async analysis (202). FormData:
-   *   file, title, content, category, institution?, institutionId?, document_type?
+   *   file, title, category, institution?, institutionId?, document_type?
+   * Текст проверки приложение читает из файла само.
    * @param {FormData} formData
    * @returns {{ ok, status, data: { success, status, jobId, document } }}
    */

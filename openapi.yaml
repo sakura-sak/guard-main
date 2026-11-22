@@ -147,11 +147,10 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [file, title, content]
+              required: [file, title]
               properties:
-                file: { type: string, format: binary }
+                file: { type: string, format: binary, description: PDF или DOCX. Текст проверки читается из файла на сервере }
                 title: { type: string }
-                content: { type: string, description: Извлечённый текст ≥50 символов }
                 category: { type: string, example: lab }
                 username: { type: string }
                 fullName: { type: string }

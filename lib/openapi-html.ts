@@ -270,7 +270,7 @@ function requestBodyExample(op: OpenApiOp): { flag: string; body: string } | nul
   if (key === "post /api/upload") {
     return {
       flag: "",
-      body: '-F "file=@lab.docx" -F "title=Лабораторная" -F "content=текст работы не короче 50 символов" -F "category=lab" -F "username=7123456"',
+      body: '-F "file=@lab.docx" -F "title=Лабораторная" -F "category=lab" -F "username=7123456"',
     }
   }
   return null

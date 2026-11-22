@@ -200,11 +200,6 @@ export async function getDocumentMatchesData(documentId: number): Promise<Docume
 
   let borrowMatches = [...bySource.values()].sort((a, b) => b.similarity - a.similarity)
 
-  const byType = emptyByType()
-  for (const m of borrowMatches) {
-    byType[m.matchType] = (byType[m.matchType] || 0) + 1
-  }
-
   // Ensure similarDocuments includes ML sources for category labels in UI/report.
   const similarById = new Map(similarDocs.map((s) => [s.id, s]))
   for (const m of borrowMatches) {
@@ -230,7 +225,9 @@ export async function getDocumentMatchesData(documentId: number): Promise<Docume
   const plagiarismPercent = Math.max(localPlagiarismPercent, mlPlagiarismPercent)
 
   // Replace pairwise similarity with contribution shares that sum to plagiarismPercent.
+  // A 0% share is not a found borrowing: at 100% originality the list must stay empty.
   if (borrowMatches.length > 0) {
+    const allocatedIds = borrowMatches.map((m) => m.sourceId)
     const shares = allocatePercents(
       borrowMatches.map((m) => m.similarity),
       plagiarismPercent,
@@ -238,20 +235,31 @@ export async function getDocumentMatchesData(documentId: number): Promise<Docume
     )
     borrowMatches = borrowMatches
       .map((m, i) => ({ ...m, similarity: shares[i] ?? 0 }))
+      .filter((m) => m.similarity >= 0.5)
       .sort((a, b) => b.similarity - a.similarity)
 
     const shareById = new Map(borrowMatches.map((m) => [m.sourceId, m.similarity]))
-    for (const [id, sim] of similarById) {
+    for (const id of allocatedIds) {
       const share = shareById.get(id)
-      if (share != null) {
-        similarById.set(id, { ...sim, similarity: share })
+      if (share == null) {
+        similarById.delete(id)
+        continue
       }
+      const sim = similarById.get(id)
+      if (sim) similarById.set(id, { ...sim, similarity: share })
     }
-    for (const frag of fragments) {
+    for (let i = fragments.length - 1; i >= 0; i--) {
+      const frag = fragments[i]
       if (frag.type !== "borrow") continue
       const share = shareById.get(frag.sourceId)
-      if (share != null) frag.similarity = share
+      if (share == null) fragments.splice(i, 1)
+      else frag.similarity = share
     }
+  }
+
+  const byType = emptyByType()
+  for (const m of borrowMatches) {
+    byType[m.matchType] = (byType[m.matchType] || 0) + 1
   }
 
   const aiPercent = typeof doc.aiPercentMl === "number" ? doc.aiPercentMl : null

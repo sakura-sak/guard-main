@@ -26,7 +26,6 @@ function formUpload(overrides: Record<string, string> = {}) {
   const fd = new FormData()
   const text = "методы поиска похожих документов в корпусе университета ".repeat(4)
   fd.set("title", "Лабораторная")
-  fd.set("content", text)
   fd.set("category", "lab")
   fd.set("file", new File([text], "lab.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }))
   for (const [k, v] of Object.entries(overrides)) fd.set(k, v)

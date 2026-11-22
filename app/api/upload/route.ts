@@ -12,6 +12,7 @@ import { formatApiUploadError } from "@/lib/prisma-error-message"
 import { SEO_CATEGORY } from "@/lib/comparison-scope"
 import { requireSessionOrMoodleApi } from "@/lib/require-moodle-api"
 import { getUserByUsername } from "@/lib/user-storage"
+import { extractUploadText } from "@/lib/extract-upload-text"
 
 function deleteSavedUpload(category: string, savedFilename: string) {
   try {
@@ -43,7 +44,6 @@ export async function POST(request: NextRequest) {
     const file = formData.get("file") as File | null
     const title = formData.get("title") as string
     const category = formData.get("category") as string | null
-    const content = formData.get("content") as string
     const userId = gate.user.username
     const dbUser = await getUserByUsername(userId)
     const scope = await resolveCheckInstitutionScope(gate.user, dbUser, {
@@ -59,11 +59,28 @@ export async function POST(request: NextRequest) {
       : null
     const documentTypeRaw = formData.get("document_type") as string | null
 
-    if (!file || !title || !content) {
-      return NextResponse.json({ success: false, error: "Файл, название и содержимое обязательны" }, { status: 400 })
+    if (!file || !title) {
+      return NextResponse.json({ success: false, error: "Файл и название обязательны" }, { status: 400 })
     }
 
-    const normalizedContent = normalizeContentForCheck(content)
+    // И сайт, и СЭО присылают файл. Текст проверки читается здесь, одним и тем же разбором.
+    let sourceText = ""
+    try {
+      sourceText = await extractUploadText(file)
+    } catch (extractError) {
+      logError("Разбор файла при загрузке", extractError instanceof Error ? extractError : String(extractError), userId, undefined, "upload")
+      const unsupported = extractError instanceof Error && extractError.message.startsWith("Unsupported file type")
+      return NextResponse.json(
+        {
+          success: false,
+          error: unsupported ? "Поддерживаются только файлы DOCX и PDF" : "Не удалось извлечь текст из документа.",
+          errorCode: unsupported ? "unsupported_format" : "extraction_failed",
+        },
+        { status: 400 },
+      )
+    }
+
+    const normalizedContent = normalizeContentForCheck(sourceText)
     if (normalizedContent.length < 50) {
       return NextResponse.json(
         { success: false, error: "В документе не обнаружен текст для проверки.", errorCode: "no_text" },

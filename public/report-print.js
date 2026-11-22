@@ -282,7 +282,7 @@
     const parts = (Array.isArray(fragments) ? fragments : [])
       .map((fragment) => String((fragment && (fragment.sourceText || fragment.queryText)) || '').trim())
       .filter(Boolean);
-    if (!parts.length) return 'Совпадение по смыслу, дословного куска нет.';
+    if (!parts.length) return 'Совпадение по смыслу, дословного фрагмента нет.';
     return parts.map((text) => `<p>${escapeHtml(text)}</p>`).join('');
   }
 
@@ -305,7 +305,7 @@
       docId: row.docId,
       percent: row.percent,
       percentLabel: row.percentLabel,
-      fragmentHtml: data.fullReport ? 'Совпадение по смыслу, дословного куска нет.' : '',
+      fragmentHtml: data.fullReport ? 'Совпадение по смыслу, дословного фрагмента нет.' : '',
     }));
   }
 

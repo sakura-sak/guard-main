@@ -2492,7 +2492,6 @@ a { color: inherit; text-decoration: none; }
       const fd = new FormData();
       fd.append('file', file);
       fd.append('title', workTitle.value.trim());
-      fd.append('content', parsed.text);
       fd.append('category', category);
       fd.append('institution', instParams.institution || '');
       if (instParams.institutionId) fd.append('institutionId', instParams.institutionId);
