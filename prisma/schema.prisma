@@ -103,6 +103,8 @@ model Document {
   plagiarismPercentMl    Float?    @map("plagiarism_percent_ml")
   localPlagiarismPercent Float?    @map("local_plagiarism_percent")
   aiPercentMl            Float?    @map("ai_percent_ml")
+  /** Справочная естественность лексики. На процент заимствований не влияет. */
+  lexicalNaturalness     Float?    @map("lexical_naturalness")
   processingTimeMs       Int?      @map("processing_time_ms")
   expiresAt              DateTime? @map("expires_at")
   analysisCompletedAt    DateTime? @map("analysis_completed_at")
@@ -111,6 +113,10 @@ model Document {
   submittedVia           String?   @map("submitted_via")
   /** Код вида занятия ИИС, например ЛР, ПЗ, ИПР, КуР, ДиР. */
   lessonType             String?   @map("lesson_type")
+  /** Локальные источники заимствований записаны и больше не ищутся по текущей базе. */
+  localSourcesFrozen     Boolean   @default(false) @map("local_sources_frozen")
+  /** Снимок отчёта на момент завершения проверки. Повторное открытие читает его, а не текущую базу. */
+  reportSnapshot         Json?     @map("report_snapshot")
 
   user             User?              @relation(fields: [userId], references: [username], onDelete: SetNull)
   institution      Institution?       @relation(fields: [institutionId], references: [id], onDelete: SetNull)
@@ -193,7 +199,7 @@ model PlagiarismMatch {
   targetDocumentId  Int      @map("target_document_id")
   similarityPercent Float    @map("similarity_percent")
   matchedFragments  String?  @map("matched_fragments") // JSON array of {source, target} text fragments
-  algorithm         String // "minhash" | "ml"
+  algorithm         String // "local" | "ml"
   createdAt         DateTime @default(now()) @map("created_at")
 
   sourceDocument Document @relation("SourceDocument", fields: [sourceDocumentId], references: [id], onDelete: Cascade)

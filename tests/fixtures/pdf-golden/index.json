@@ -1,0 +1,93 @@
+[
+  {
+    "file": "Лаба5.pdf",
+    "raw": "758e5c45e2.raw.txt",
+    "golden": "758e5c45e2.txt",
+    "rawChars": 27417,
+    "goldenChars": 24951
+  },
+  {
+    "file": "Лаба_1.pdf",
+    "raw": "a4fe2f24d3.raw.txt",
+    "golden": "a4fe2f24d3.txt",
+    "rawChars": 13361,
+    "goldenChars": 12856
+  },
+  {
+    "file": "Лаба_5.pdf",
+    "raw": "30bce8c483.raw.txt",
+    "golden": "30bce8c483.txt",
+    "rawChars": 4422,
+    "goldenChars": 3881
+  },
+  {
+    "file": "Лабораторная работа №5.pdf",
+    "raw": "5274e8f75c.raw.txt",
+    "golden": "5274e8f75c.txt",
+    "rawChars": 16616,
+    "goldenChars": 15316
+  },
+  {
+    "file": "Лабораторная работа №6.pdf",
+    "raw": "45eb3413f0.raw.txt",
+    "golden": "45eb3413f0.txt",
+    "rawChars": 22536,
+    "goldenChars": 20851
+  },
+  {
+    "file": "Лабораторная работа №8.pdf",
+    "raw": "1ca4107431.raw.txt",
+    "golden": "1ca4107431.txt",
+    "rawChars": 19743,
+    "goldenChars": 18260
+  },
+  {
+    "file": "Лабораторная работа №9.pdf",
+    "raw": "560dd8401a.raw.txt",
+    "golden": "560dd8401a.txt",
+    "rawChars": 24765,
+    "goldenChars": 23316
+  },
+  {
+    "file": "УИТПиР_314301_ЛР1_БаразновДД.pdf",
+    "raw": "aa365a4528.raw.txt",
+    "golden": "aa365a4528.txt",
+    "rawChars": 10813,
+    "goldenChars": 9041
+  },
+  {
+    "file": "УИТПиР_ПР№3_314301_БаразновДД.pdf",
+    "raw": "a7dd5409eb.raw.txt",
+    "golden": "a7dd5409eb.txt",
+    "rawChars": 26275,
+    "goldenChars": 22247
+  },
+  {
+    "file": "приложения.pdf",
+    "raw": "736b5b4bfa.raw.txt",
+    "golden": "736b5b4bfa.txt",
+    "rawChars": 137001,
+    "goldenChars": 123639
+  },
+  {
+    "file": "приложения2.pdf",
+    "raw": "64546482c4.raw.txt",
+    "golden": "64546482c4.txt",
+    "rawChars": 34945,
+    "goldenChars": 18063
+  },
+  {
+    "file": "приложенияавыыы.pdf",
+    "raw": "cbc4ebb02c.raw.txt",
+    "golden": "cbc4ebb02c.txt",
+    "rawChars": 29412,
+    "goldenChars": 16741
+  },
+  {
+    "file": "прилож№232.pdf",
+    "raw": "bf2d178618.raw.txt",
+    "golden": "bf2d178618.txt",
+    "rawChars": 35885,
+    "goldenChars": 19204
+  }
+]

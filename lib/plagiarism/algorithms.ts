@@ -378,15 +378,28 @@ function pageNumberBefore(text: string, index: number): number {
  * Удаление служебных частей перед проверкой: титул, содержание, приложения,
  * подписи рисунков и таблиц. Главы, введение, ход работы, вывод и заключение остаются.
  */
-export function stripNonContentSections(rawText: string): string {
+function cutSections(rawText: string): string | null {
   const withoutTitle = stripTitleBlock(rawText)
   const withoutSections = stripInlineAppendix(stripFlatContentsBlock(stripContentsAndAppendix(withoutTitle)))
   const joined = stripFigureReferences(withoutSections).trim()
-  if (joined.length < 50) {
-    return canonicalizeForStorage(rawText)
-  }
+  if (joined.length < 50) return null
+  return joined
+}
 
-  return canonicalizeForStorage(joined)
+export function stripNonContentSections(rawText: string): string {
+  return canonicalizeForStorage(cutSections(rawText) ?? rawText)
+}
+
+/**
+ * Общая правка PDF и Word уже после обрезки разделов.
+ * Перенос «рас- пространения» склеивается. «научно- и» не склеивается.
+ * Номер страницы в начале страницы PDF убирается. Обрезка разделов от этого не меняется.
+ */
+export function polishLayout(text: string): string {
+  return text
+    .replace(/(?<=\p{L})-\s+(?=\p{Ll}{3,})/gu, "")
+    // Номер страницы стоит в начале длинной строки PDF. Короткий заголовок «3 Основные» не трогаем.
+    .replace(/(^|\n)(?:[ \t]*\d{1,3}(?=[ \t]))+(?=[^\n]{80})/gu, "$1")
 }
 
 /**
@@ -394,7 +407,8 @@ export function stripNonContentSections(rawText: string): string {
  * PDF и Word после этой функции должны давать один и тот же канонический текст.
  */
 export function normalizeContentForCheck(text: string): string {
-  return stripNonContentSections(text)
+  const cut = cutSections(text)
+  return canonicalizeForStorage(polishLayout(cut ?? text))
 }
 
 // =============================================================================
@@ -586,6 +600,20 @@ export interface MatchingFragment {
   wordCount: number
 }
 
+const WEAK_FRAGMENT_WORDS = new Set(
+  "и в во не что он на я с со как а то все она так его но да ты к у же вы за бы по только ее мне было вот от меня еще нет о из ему когда даже ну ли если уже или ни быть был до вас вам ведь там потом себя может они тут где есть надо для мы тебя их чем была сам без чего раз тоже себе под будет тогда кто этот того потому этого какой ним здесь этом один мой тем чтобы нее были куда всех при об хотя тот через эти нас про всего них эту это той им более также наличии отсутствии".split(
+    " ",
+  ),
+)
+
+/** Цифры и одни служебные слова не считаются заимствованным фрагментом. */
+function isWeakFragment(text: string): boolean {
+  const words = text.split(" ").filter(Boolean)
+  if (words.length === 0 || words.every((word) => /^\d+$/.test(word))) return true
+  const content = words.filter((word) => word.length >= 4 && !/^\d+$/.test(word) && !WEAK_FRAGMENT_WORDS.has(word))
+  return content.length < 3
+}
+
 export function findMatchingFragments(text1: string, text2: string, minWords = 5): MatchingFragment[] {
   const words1 = preprocessText(text1)
     .split(" ")
@@ -615,7 +643,7 @@ export function findMatchingFragments(text1: string, text2: string, minWords = 5
 
     if (matchEnd > i + minWords - 1) {
       const matchedText = words1.slice(i, matchEnd).join(" ")
-      if (isLikelyBoilerplateText(matchedText)) {
+      if (isLikelyBoilerplateText(matchedText) || isWeakFragment(matchedText)) {
         continue
       }
       const posInText2 = text2Str.indexOf(matchedText)

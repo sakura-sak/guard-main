@@ -17,6 +17,8 @@ export type ReportPrintPayload = {
   orig: number
   matches: number
   ai: number | null
+  /** Справочная естественность лексики. На процент заимствований не влияет. */
+  lexical: number | null
   sources: Awaited<ReturnType<typeof buildReportPrintSources>>
   verifyUrl: string
   originalUrl: string
@@ -83,6 +85,7 @@ export async function buildReportPrintPayload(
     orig,
     matches,
     ai,
+    lexical: matchesData.lexicalNaturalness == null ? null : Math.round(matchesData.lexicalNaturalness),
     sources,
     verifyUrl: links.verifyUrl,
     originalUrl: links.originalUrl,

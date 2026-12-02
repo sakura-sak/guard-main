@@ -386,7 +386,8 @@ a { color: inherit; text-decoration: none; }
   overflow-wrap: anywhere; word-break: break-word;
 }
 .adm-table .col-narrow { width: 52px; padding-left: 4px; padding-right: 4px; text-align: center; }
-.adm-table--checks .col-work { width: 16%; }
+.adm-table--checks .col-id { width: 5%; text-align: right; font-variant-numeric: tabular-nums; }
+.adm-table--checks .col-work { width: 13%; }
 .adm-table--checks .col-author { width: 12%; }
 .adm-table--checks .col-uo { width: 6%; }
 .adm-table--checks .col-faculty { width: 11%; text-align: center; }
@@ -396,7 +397,7 @@ a { color: inherit; text-decoration: none; }
 .adm-table--checks .col-time { width: 6%; padding-left: 4px; padding-right: 4px; text-align: center; }
 .adm-table--checks .col-date { width: 7%; }
 .adm-table--checks .col-status { width: 9%; }
-.adm-table--checks .col-actions { width: 14%; padding-left: 4px; padding-right: 4px; }
+.adm-table--checks .col-actions { width: 12%; padding-left: 4px; padding-right: 4px; }
 .adm-table--checks .status-pill { white-space: normal; line-height: 1.25; text-align: center; }
 .adm-table tbody tr:last-child td { border-bottom: none; }
 .adm-table tbody tr:hover td { background: var(--bg-2); }
@@ -1740,13 +1741,14 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
         <div class="toolbar">
           <div class="toolbar__search">
             <i data-lucide="search" class="icon-18"></i>
-            <input type="text" id="submissionsSearch" placeholder="Поиск по работе или автору..."/>
+            <input type="text" id="submissionsSearch" placeholder="Поиск по id, работе или автору..."/>
           </div>
         </div>
         <div class="table-wrap">
           <table class="adm-table adm-table--checks">
             <thead>
               <tr>
+                <th class="col-id">ID</th>
                 <th class="col-work">Работа</th>
                 <th class="col-author">Автор</th>
                 <th class="admin-col-uo col-uo">УО</th>
@@ -4178,28 +4180,11 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
     if (needsRerender) renderSubmissions();
   }
   function renderSubmissions() {
-    const q = subQuery.toLowerCase().trim();
-    const inRange = (v, lo, hi) => v == null ? (lo == null && hi == null) : (lo == null || v >= lo) && (hi == null || v <= hi);
-    const filtered = submissions.filter((s) => {
-      if (!(!q || s.title.toLowerCase().includes(q) || s.author.toLowerCase().includes(q))) return false;
-      if (subFilter.type.length && !subFilter.type.includes(s.type)) return false;
-      if (subFilter.status.length && !subFilter.status.includes(getEffectiveStatus(s))) return false;
-      if (!inRange(s.percent, subFilter.origMin, subFilter.origMax)) return false;
-      if (!inRange(s.ai, subFilter.aiMin, subFilter.aiMax)) return false;
-      if (!inRange(s.processingTime || 0, subFilter.timeMin, subFilter.timeMax)) return false;
-      if (subFilter.dateFrom && s.date < subFilter.dateFrom) return false;
-      if (subFilter.dateTo && s.date > subFilter.dateTo) return false;
-      if (subFilter.uo.length || subFilter.faculty.length) {
-        const { uo: auo, faculty: afac } = resolveSubmissionOrg(s);
-        if (subFilter.uo.length && !subFilter.uo.includes(auo)) return false;
-        if (subFilter.faculty.length && !subFilter.faculty.includes(afac)) return false;
-      }
-      return true;
-    });
+    const filtered = filterSubmissionsList();
     const { slice, page } = paginate(filtered, subPage);
     subPage = page;
     if (!filtered.length) {
-      subTbody.innerHTML = `<tr><td colspan="11" class="empty">Работы не найдены</td></tr>`;
+      subTbody.innerHTML = `<tr><td colspan="12" class="empty">Работы не найдены</td></tr>`;
     } else {
       subTbody.innerHTML = slice.map((s) => {
         const eff = getEffectiveStatus(s);
@@ -4237,6 +4222,7 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
             </div>`;
         return `
         <tr>
+          <td class="col-id">${escapeHtml(String(s.id))}</td>
           <td class="col-work"><div class="adm-table__name">${escapeHtml(s.title)}</div></td>
           <td class="col-author">${escapeHtml(s.author)}</td>
           <td class="admin-col-uo col-uo">${escapeHtml(uo)}</td>
@@ -4506,7 +4492,7 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
     const q = subQuery.toLowerCase().trim();
     const inRange = (v, lo, hi) => v == null ? (lo == null && hi == null) : (lo == null || v >= lo) && (hi == null || v <= hi);
     return submissions.filter((s) => {
-      if (!(!q || s.title.toLowerCase().includes(q) || s.author.toLowerCase().includes(q))) return false;
+      if (!(!q || String(s.id).includes(q) || s.title.toLowerCase().includes(q) || s.author.toLowerCase().includes(q))) return false;
       if (subFilter.type.length && !subFilter.type.includes(s.type)) return false;
       if (subFilter.status.length && !subFilter.status.includes(getEffectiveStatus(s))) return false;
       if (!inRange(s.percent, subFilter.origMin, subFilter.origMax)) return false;

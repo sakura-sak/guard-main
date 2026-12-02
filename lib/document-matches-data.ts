@@ -1,15 +1,11 @@
+import { Prisma } from "@prisma/client"
 import { allocatePercents } from "@/lib/allocate-percents"
-import { getDocumentByIdFromDb, getDocumentsForComparison, type StoredDocument } from "@/lib/local-storage"
-import {
-  compareMinHashSignatures,
-  findMatchingFragments,
-  normalizeContentForCheck,
-} from "@/lib/plagiarism/algorithms"
+import { type StoredDocument } from "@/lib/local-storage"
+import { normalizeContentForCheck } from "@/lib/plagiarism/algorithms"
+import { ensureLocalMatchSnapshots } from "@/lib/local-plagiarism"
 import { loadMlBorrowMatches, MATCH_TYPE_LABELS, type MlMatchFragment } from "@/lib/ml-matches-storage"
+import { prisma } from "@/lib/prisma"
 import { locateHighlightSpans, type HighlightSpan } from "@/lib/report-highlight"
-
-const NUM_HASHES = 128
-const LOCAL_SIMILARITY_THRESHOLD = 10
 
 function roundPercent(n: number): number {
   if (!Number.isFinite(n)) return 0
@@ -59,6 +55,7 @@ export type DocumentMatchesPayload = {
     type: "ai"
   }>
   aiPercent: number | null
+  lexicalNaturalness: number | null
   localPlagiarismPercent: number
   mlPlagiarismPercent: number
   plagiarismPercent: number
@@ -71,76 +68,85 @@ function emptyByType(): DocumentMatchesPayload["byType"] {
   return { exact: 0, paraphrase: 0, semantic: 0, local: 0 }
 }
 
+function isStoredMatchesPayload(value: unknown): value is DocumentMatchesPayload {
+  if (!value || typeof value !== "object") return false
+  const row = value as Partial<DocumentMatchesPayload>
+  return Array.isArray(row.borrowMatches) && typeof row.originalityPercent === "number"
+}
+
+/** Пишет снимок отчёта. Повторный вызов после завершения проверки заменяет черновой снимок. */
+export async function freezeReportSnapshot(documentId: number): Promise<DocumentMatchesPayload | null> {
+  const data = await computeDocumentMatchesData(documentId)
+  if (!data) return null
+  await prisma.document.update({
+    where: { id: documentId },
+    data: { reportSnapshot: data as unknown as Prisma.InputJsonValue },
+  })
+  return data
+}
+
 /** Shared matches computation for /matches and printable report API. */
 export async function getDocumentMatchesData(documentId: number): Promise<DocumentMatchesPayload | null> {
-  const doc = await getDocumentByIdFromDb(documentId)
-  if (!doc) return null
+  const stored = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { reportSnapshot: true, analysisCompletedAt: true },
+  })
+  if (!stored) return null
+  if (isStoredMatchesPayload(stored.reportSnapshot)) return stored.reportSnapshot
 
-  const hasValidSignature = Array.isArray(doc.minhashSignature) && doc.minhashSignature.length === NUM_HASHES
-  const pool = hasValidSignature
-    ? await getDocumentsForComparison(doc.category, doc.institutionId, documentId, doc.userId)
-    : []
+  const data = await computeDocumentMatchesData(documentId)
+  if (!data) return null
+  if (stored.analysisCompletedAt) {
+    await prisma.document
+      .update({
+        where: { id: documentId },
+        data: { reportSnapshot: data as unknown as Prisma.InputJsonValue },
+      })
+      .catch(() => undefined)
+  }
+  return data
+}
+
+async function computeDocumentMatchesData(documentId: number): Promise<DocumentMatchesPayload | null> {
+  const ensured = await ensureLocalMatchSnapshots(documentId)
+  if (!ensured) return null
+  const { doc, snapshots } = ensured
   const normalizedDocContent = normalizeContentForCheck(doc.content)
-  const similarDocs = pool
-    .filter((other) => Array.isArray(other.minhashSignature) && other.minhashSignature.length === NUM_HASHES)
-    .map((other) => ({
-      id: other.id,
-      title: other.title,
-      author: other.author ?? "",
-      userId: other.userId ?? null,
-      similarity: roundPercent(compareMinHashSignatures(doc.minhashSignature, other.minhashSignature) * 100),
-      category: other.category,
-      content: other.content,
-    }))
-    .filter((other) => other.similarity >= LOCAL_SIMILARITY_THRESHOLD)
-    .sort((a, b) => b.similarity - a.similarity)
-    .slice(0, 10)
+  const similarDocs = snapshots.map((sim) => ({
+    id: sim.documentId,
+    title: sim.title,
+    author: sim.author,
+    userId: null as string | null,
+    similarity: sim.similarity,
+    category: sim.category,
+    content: "",
+  }))
 
   const localBorrowMatches: BorrowMatchRow[] = []
   const fragments: DocumentMatchesPayload["fragments"] = []
-  for (const sim of similarDocs.slice(0, 5)) {
-    const matches = findMatchingFragments(normalizedDocContent, normalizeContentForCheck(sim.content), 5)
-    const best = matches[0]
-    if (!best) continue
+  for (const sim of snapshots) {
     localBorrowMatches.push({
       sourceTitle: sim.title,
-      sourceId: sim.id,
-      sourceAuthor: sim.author ?? "",
+      sourceId: sim.documentId,
+      sourceAuthor: sim.author,
       similarity: sim.similarity,
-      quote: best.text,
-      wordCount: best.wordCount,
+      quote: sim.quote,
+      wordCount: sim.wordCount,
       type: "borrow",
       matchType: "local",
       matchTypeLabel: MATCH_TYPE_LABELS.local,
       category: sim.category,
       fragments: [],
+      sourceDate: sim.uploadDate,
     })
-    for (const m of matches.slice(0, 3)) {
+    for (const text of sim.fragmentTexts) {
       fragments.push({
-        text: m.text,
+        text,
         sourceTitle: sim.title,
-        sourceId: sim.id,
+        sourceId: sim.documentId,
         similarity: sim.similarity,
         type: "borrow",
         matchType: "local",
-      })
-    }
-  }
-
-  if (localBorrowMatches.length === 0 && similarDocs.length > 0) {
-    for (const sim of similarDocs.slice(0, 5)) {
-      localBorrowMatches.push({
-        sourceTitle: sim.title,
-        sourceId: sim.id,
-        sourceAuthor: sim.author ?? "",
-        similarity: sim.similarity,
-        quote: `Структурное сходство с работой «${sim.title}» (≈${Math.round(sim.similarity)}%). Точные непрерывные фрагменты не выделены.`,
-        wordCount: 0,
-        type: "borrow",
-        matchType: "local",
-        matchTypeLabel: MATCH_TYPE_LABELS.local,
-        category: sim.category,
-        fragments: [],
       })
     }
   }
@@ -198,7 +204,9 @@ export async function getDocumentMatchesData(documentId: number): Promise<Docume
     }
   }
 
-  let borrowMatches = [...bySource.values()].sort((a, b) => b.similarity - a.similarity)
+  let borrowMatches = [...bySource.values()].sort(
+    (a, b) => b.similarity - a.similarity || a.sourceId - b.sourceId,
+  )
 
   // Ensure similarDocuments includes ML sources for category labels in UI/report.
   const similarById = new Map(similarDocs.map((s) => [s.id, s]))
@@ -236,7 +244,7 @@ export async function getDocumentMatchesData(documentId: number): Promise<Docume
     borrowMatches = borrowMatches
       .map((m, i) => ({ ...m, similarity: shares[i] ?? 0 }))
       .filter((m) => m.similarity >= 0.5)
-      .sort((a, b) => b.similarity - a.similarity)
+      .sort((a, b) => b.similarity - a.similarity || a.sourceId - b.sourceId)
 
     const shareById = new Map(borrowMatches.map((m) => [m.sourceId, m.similarity]))
     for (const id of allocatedIds) {
@@ -303,11 +311,12 @@ export async function getDocumentMatchesData(documentId: number): Promise<Docume
   return {
     similarDocuments: [...similarById.values()]
       .map(({ content: _c, ...sim }) => sim)
-      .sort((a, b) => b.similarity - a.similarity),
+      .sort((a, b) => b.similarity - a.similarity || a.id - b.id),
     borrowMatches,
     fragments,
     aiMatches,
     aiPercent,
+    lexicalNaturalness: typeof doc.lexicalNaturalness === "number" ? doc.lexicalNaturalness : null,
     localPlagiarismPercent,
     mlPlagiarismPercent,
     plagiarismPercent,

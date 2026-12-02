@@ -4,7 +4,11 @@ import path from "path"
 import { saveFileToDisk } from "@/lib/local-storage"
 import { normalizeContentForCheck } from "@/lib/plagiarism/algorithms"
 import { createProcessingDocumentWithJob } from "@/lib/analysis-jobs"
-import { computeLocalPlagiarismPercent, computeMinHashSignature } from "@/lib/local-plagiarism"
+import {
+  buildLocalMatchSnapshots,
+  computeMinHashSignature,
+  findLocalCorpusHits,
+} from "@/lib/local-plagiarism"
 import { resolveCheckInstitutionScope } from "@/lib/check-institution-scope"
 import { resolveFacultyId } from "@/lib/directories"
 import { logInfo, logError } from "@/lib/logger"
@@ -131,13 +135,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const localPlagiarismPercent = await computeLocalPlagiarismPercent(
-      normalizedContent,
-      signature,
-      normCategory,
-      institutionId,
-      userId,
-    )
+    const localSearch = await findLocalCorpusHits(signature, normCategory, institutionId, userId)
+    const localPlagiarismPercent = localSearch.adjustedPercent
+    const localMatches = buildLocalMatchSnapshots(normalizedContent, localSearch.hits)
 
     const created = await createProcessingDocumentWithJob({
       title: title.trim(),
@@ -152,6 +152,7 @@ export async function POST(request: NextRequest) {
       facultyId,
       documentType,
       localPlagiarismPercent,
+      localMatches,
       submittedVia: gate.viaMoodle ? "moodle" : null,
       lessonType: gate.viaMoodle ? lessonTypeRaw || null : null,
     })

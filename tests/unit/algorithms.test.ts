@@ -330,6 +330,22 @@ describe("plagiarism algorithms", () => {
     expect(jaccardSimilarity(new Set(), new Set(["a"]))).toBe(0)
   })
 
+  it("joins a wrapped hyphen and drops a page number for both formats", () => {
+    const raw = `5 Метод рас- пространения сигнала остаётся в главе и описывает эксперимент полностью на длинной строке страницы. ${"данные ".repeat(12)}`
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized).toContain("распространения")
+    expect(normalized.startsWith("5")).toBe(false)
+    const scientific = "Подход научно- и экспериментальный описан в этой главе достаточно подробно для проверки текста."
+    expect(normalizeContentForCheck(scientific)).toContain("научно- и")
+  })
+
+  it("ignores digit runs and short function-word phrases", () => {
+    const digits = "1 0 0 0 0 1 0 0 0 0"
+    const phrase = "при наличии и при отсутствии в данном случае"
+    expect(findMatchingFragments(`${digits} дальше`, `${digits} конец`, 5)).toEqual([])
+    expect(findMatchingFragments(phrase, `${phrase} конец`, 5)).toEqual([])
+  })
+
   it("finds a shared fragment of at least five words", () => {
     const a = "в данной работе рассмотрены методы поиска похожих документов в корпусе вуза"
     const b = "автор пишет что методы поиска похожих документов в корпусе вуза дают результат"

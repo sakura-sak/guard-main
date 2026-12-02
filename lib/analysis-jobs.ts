@@ -7,6 +7,8 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "./prisma"
 import { shouldFinalizeImmediately } from "./comparison-scope"
 import { replaceMlMatchesForDocument, type MlSemanticMatch } from "./ml-matches-storage"
+import { freezeReportSnapshot } from "./document-matches-data"
+import type { LocalMatchSnapshot } from "./local-plagiarism"
 import { resolveDocumentTypeId } from "./document-types"
 
 export type AnalysisJobStatus = "queued" | "processing" | "completed" | "failed"
@@ -45,6 +47,8 @@ export type CreateProcessingDocumentInput = {
   facultyId?: string | null
   documentType?: "word" | "pdf"
   localPlagiarismPercent: number
+  /** Снимок локальных источников на момент загрузки. Пустой массив тоже фиксирует «совпадений не было». */
+  localMatches?: LocalMatchSnapshot[]
   submittedVia?: string | null
   lessonType?: string | null
 }
@@ -90,6 +94,7 @@ export async function createProcessingDocumentWithJob(
           localPlagiarismPercent: localPlag,
           submittedVia: input.submittedVia ?? null,
           lessonType: input.lessonType ?? null,
+          localSourcesFrozen: Array.isArray(input.localMatches),
           contentPayload: { create: { text: input.content } },
           signaturePayload: {
             create: {
@@ -100,6 +105,38 @@ export async function createProcessingDocumentWithJob(
         },
         select: { id: true },
       })
+
+      if (input.localMatches?.length) {
+        const sourceIds = [
+          ...new Set(input.localMatches.map((m) => m.documentId).filter((id) => id > 0 && id !== doc.id)),
+        ]
+        const existing = await tx.document.findMany({
+          where: { id: { in: sourceIds } },
+          select: { id: true },
+        })
+        const allowed = new Set(existing.map((row) => row.id))
+        const rows = input.localMatches.filter((m) => allowed.has(m.documentId))
+        if (rows.length) {
+          await tx.plagiarismMatch.createMany({
+            data: rows.map((m) => ({
+              sourceDocumentId: m.documentId,
+              targetDocumentId: doc.id,
+              similarityPercent: m.similarity,
+              matchedFragments: JSON.stringify({
+                matchType: "local",
+                sample: m.quote,
+                wordCount: m.wordCount,
+                title: m.title,
+                author: m.author,
+                category: m.category,
+                uploadDate: m.uploadDate,
+                fragmentTexts: m.fragmentTexts.slice(0, 3),
+              }),
+              algorithm: "local",
+            })),
+          })
+        }
+      }
 
       const job = await tx.analysisJob.create({
         data: {
@@ -516,6 +553,7 @@ export async function completeAnalysisJob(params: {
   documentId: number
   plagiarismPercentMl: number
   aiPercentMl: number | null
+  lexicalNaturalness?: number | null
   localPlagiarismPercent: number
   processingTimeMs: number
   semanticMatches: MlSemanticMatch[]
@@ -551,6 +589,10 @@ export async function completeAnalysisJob(params: {
         status: makeFinal ? "final" : "draft",
         plagiarismPercentMl: mlPlag,
         aiPercentMl: ai,
+        lexicalNaturalness:
+          params.lexicalNaturalness == null || !Number.isFinite(params.lexicalNaturalness)
+            ? null
+            : roundPercent(params.lexicalNaturalness),
         localPlagiarismPercent: local,
         originalityPercent: originality,
         processingTimeMs: Math.max(0, Math.round(params.processingTimeMs)),
@@ -562,6 +604,7 @@ export async function completeAnalysisJob(params: {
   })
 
   await replaceMlMatchesForDocument(params.documentId, params.semanticMatches)
+  await freezeReportSnapshot(params.documentId)
 }
 
 export async function failOrRetryAnalysisJob(params: {

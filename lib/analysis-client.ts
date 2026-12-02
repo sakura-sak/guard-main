@@ -16,6 +16,8 @@ export type MlAnalysisResult = {
   plagiarismPercent: number
   /** null — детектор не дал сигнала. Это не «0 % — текст человека». */
   aiPercent: number | null
+  /** Справочная оценка. null, если модель естественности не посчитала текст. */
+  lexicalNaturalness?: number | null
   semanticMatches: MlSemanticMatch[]
   byType: { exact: number; paraphrase: number; semantic: number }
 }
@@ -202,6 +204,7 @@ export async function analyzeWithMlServiceOrThrow(
       ai_percent?: number | null
       semantic_matches?: unknown
       by_type?: unknown
+      lexical_naturalness?: number | null
     }
     const aiPercent = parseAiPercent(data.ai_percent)
     if (typeof data.plagiarism_percent !== "number" || aiPercent === undefined) {
@@ -227,6 +230,7 @@ export async function analyzeWithMlServiceOrThrow(
     return {
       plagiarismPercent: data.plagiarism_percent,
       aiPercent,
+      lexicalNaturalness: parseAiPercent(data.lexical_naturalness) ?? null,
       semanticMatches,
       byType,
     }
@@ -396,6 +400,7 @@ export async function getMlJob(mlJobId: string): Promise<MlJobStatus> {
       ai_percent?: number | null
       semantic_matches?: unknown
       by_type?: unknown
+      lexical_naturalness?: number | null
     } | null
   }
 
@@ -408,6 +413,7 @@ export async function getMlJob(mlJobId: string): Promise<MlJobStatus> {
     result = {
       plagiarismPercent: data.result.plagiarism_percent,
       aiPercent,
+      lexicalNaturalness: parseAiPercent(data.result.lexical_naturalness) ?? null,
       semanticMatches: normalizeMlSemanticMatches(data.result.semantic_matches),
       byType: parseByType(data.result.by_type),
     }

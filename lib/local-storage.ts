@@ -46,10 +46,16 @@ export interface StoredDocument {
   localPlagiarismPercent?: number
   /** Оценка AI-признаков (Python), % */
   aiPercentMl?: number
+  /** Справочная естественность лексики, 0–100. Не входит в процент заимствований. */
+  lexicalNaturalness?: number
   processingTimeMs?: number
   expiresAt?: string
   analysisCompletedAt?: string
   resultViewedAt?: string
+  /** Локальные источники записаны при проверке и не пересобираются. */
+  localSourcesFrozen?: boolean
+  /** Снимок отчёта. Не заполняется в списках для сравнения. */
+  reportSnapshot?: unknown
 }
 
 const DATA_DIR = path.join(process.cwd(), "data")
@@ -168,6 +174,7 @@ function mapRowToStoredDocument(row: any): StoredDocument {
     localPlagiarismPercent:
       typeof row.localPlagiarismPercent === "number" ? row.localPlagiarismPercent : undefined,
     aiPercentMl: typeof row.aiPercentMl === "number" ? row.aiPercentMl : undefined,
+    lexicalNaturalness: typeof row.lexicalNaturalness === "number" ? row.lexicalNaturalness : undefined,
     processingTimeMs: typeof row.processingTimeMs === "number" ? row.processingTimeMs : undefined,
     expiresAt: row.expiresAt instanceof Date ? row.expiresAt.toISOString() : row.expiresAt ?? undefined,
     analysisCompletedAt:
@@ -178,6 +185,8 @@ function mapRowToStoredDocument(row: any): StoredDocument {
       row.resultViewedAt instanceof Date
         ? row.resultViewedAt.toISOString()
         : row.resultViewedAt ?? undefined,
+    localSourcesFrozen: row.localSourcesFrozen === true,
+    reportSnapshot: row.reportSnapshot ?? undefined,
   }
 }
 
@@ -400,6 +409,7 @@ export async function getDocumentsForComparison(
     where,
     orderBy: { uploadDate: "desc" },
     include: DOC_FULL_INCLUDE,
+    omit: { reportSnapshot: true },
   })
   return filterDraftTtlAndCleanup(rows.map(mapRowToStoredDocument))
 }

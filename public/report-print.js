@@ -225,6 +225,7 @@
         <div class="metric__label">Совпадения</div>
       </div>
     </div>
+    ${data.lexical == null ? '' : `<p class="subtitle">Естественность лексики: ${Number(data.lexical)}%. На заимствования не влияет.</p>`}
   </div>
   <div class="card">
     <h2>Сведения о работе</h2>

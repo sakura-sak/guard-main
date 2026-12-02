@@ -60,9 +60,99 @@ describe("document-matches-data", () => {
     expect(data!.borrowMatches).toEqual([])
   })
 
+  it("returns the saved report snapshot and ignores later works", async () => {
+    const snapshot = {
+      similarDocuments: [],
+      borrowMatches: [
+        {
+          sourceTitle: "Исходная работа",
+          sourceId: 3,
+          sourceAuthor: "Первый автор",
+          similarity: 40,
+          quote: "фрагмент исходной работы для отчёта",
+          wordCount: 5,
+          type: "borrow" as const,
+          matchType: "local" as const,
+          matchTypeLabel: "Локальное",
+          fragments: [],
+        },
+      ],
+      fragments: [],
+      aiMatches: [],
+      aiPercent: 0,
+      lexicalNaturalness: null,
+      localPlagiarismPercent: 40,
+      mlPlagiarismPercent: 0,
+      plagiarismPercent: 40,
+      originalityPercent: 60,
+      byType: { exact: 0, paraphrase: 0, semantic: 0, local: 1 },
+      highlight: { text: "текст", spans: [] },
+    }
+    prismaMock.document.findUnique.mockResolvedValue(
+      docRow({
+        reportSnapshot: snapshot,
+        analysisCompletedAt: new Date("2026-01-01T10:20:00.000Z"),
+      }),
+    )
+    prismaMock.document.findMany.mockResolvedValue([
+      docRow({ id: 100, title: "Работа загруженная позже", userId: "later" }),
+    ])
+    prismaMock.plagiarismMatch.findMany.mockResolvedValue([])
+
+    const data = await getDocumentMatchesData(42)
+    expect(data?.borrowMatches.map((m) => m.sourceId)).toEqual([3])
+    expect(data?.originalityPercent).toBe(60)
+    expect(prismaMock.document.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.plagiarismMatch.findMany).not.toHaveBeenCalled()
+  })
+
   it("returns null when document is missing", async () => {
     prismaMock.document.findUnique.mockResolvedValueOnce(null)
     expect(await getDocumentMatchesData(1)).toBeNull()
+  })
+
+  it("keeps the sources saved at check time and ignores works added later", async () => {
+    prismaMock.document.findUnique.mockResolvedValue(docRow({ localSourcesFrozen: true }))
+    prismaMock.document.findMany.mockResolvedValue([
+      docRow({
+        id: 99,
+        title: "Работа, загруженная позже",
+        userId: "later",
+      }),
+    ])
+    prismaMock.plagiarismMatch.findMany.mockImplementation(async (args: { where?: { algorithm?: string } }) => {
+      if (args?.where?.algorithm === "local") {
+        return [
+          {
+            sourceDocumentId: 77,
+            similarityPercent: 55,
+            matchedFragments: JSON.stringify({
+              matchType: "local",
+              sample: "методы поиска похожих документов",
+              wordCount: 4,
+              title: "Зафиксированная работа",
+              author: "Петров",
+              category: "lab",
+              fragmentTexts: ["методы поиска похожих документов"],
+            }),
+            sourceDocument: {
+              title: "Переименовали потом",
+              category: "coursework",
+              uploadDate: new Date("2026-01-01T00:00:00.000Z"),
+              userId: "other",
+              user: { fullName: "Другой автор" },
+            },
+          },
+        ]
+      }
+      return []
+    })
+
+    const data = await getDocumentMatchesData(42)
+    expect(data).not.toBeNull()
+    expect(data!.borrowMatches.map((m) => m.sourceTitle)).toEqual(["Зафиксированная работа"])
+    expect(data!.borrowMatches[0]?.sourceAuthor).toBe("Петров")
+    expect(prismaMock.document.findMany).not.toHaveBeenCalled()
   })
 
   it("merges local and ML matches and adds AI fragment", async () => {

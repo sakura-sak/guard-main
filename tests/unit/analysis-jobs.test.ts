@@ -101,7 +101,10 @@ describe("analysis-jobs", () => {
       semanticMatches: [],
       category: "seo",
     })
-    const seoUpdate = prismaMock.document.update.mock.calls.at(-1)?.[0]
+    const seoUpdate = prismaMock.document.update.mock.calls
+      .map((call) => call[0])
+      .filter((call) => call.data.status === "final")
+      .at(-1)
     expect(seoUpdate.data.status).toBe("final")
     expect(seoUpdate.data.expiresAt).toBeNull()
     await completeAnalysisJob({
@@ -115,8 +118,11 @@ describe("analysis-jobs", () => {
       category: "lab",
       submittedVia: "moodle",
     })
-    const moodleUpdate = prismaMock.document.update.mock.calls.at(-1)?.[0]
-    expect(moodleUpdate.data.status).toBe("final")
+    const moodleUpdate = prismaMock.document.update.mock.calls
+      .map((call) => call[0])
+      .filter((call) => call.data.status === "final")
+      .at(-1)
+    expect(moodleUpdate?.data.status).toBe("final")
     expect(moodleUpdate.data.expiresAt).toBeNull()
     expect(await failOrRetryAnalysisJob({ jobId: 1, documentId: 42, error: "boom", attempts: 5 })).toBe("failed")
     expect(await failOrRetryAnalysisJob({ jobId: 1, documentId: 42, error: "boom", attempts: 1 })).toBe("retry")
