@@ -135,7 +135,11 @@ describe("upload / check / stats / reports", () => {
 
   it("lists documents and print-data", async () => {
     const list = await documentsIndex(getRequest("http://x/api/documents", admin()))
-    expect([200, 401, 403]).toContain(list.status)
+    expect(list.status).toBe(200)
+    const listed = await list.json()
+    expect(listed.documents[0].group).toBe("050501")
+    expect(listed.documents[0].authorRole).toBe("student")
+    expect(listed.documents[0].courseName).toBe("Основы алгоритмизации и программирования")
     const patch = await patchDocument(jsonRequest("http://x/api/documents/42", { title: "Новое имя" }, "PATCH", student()), {
       params: Promise.resolve({ documentId: "42" }),
     })

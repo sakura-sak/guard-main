@@ -225,7 +225,6 @@
         <div class="metric__label">Совпадения</div>
       </div>
     </div>
-    ${data.lexical == null ? '' : `<p class="subtitle">Естественность лексики: ${Number(data.lexical)}%. На заимствования не влияет.</p>`}
   </div>
   <div class="card">
     <h2>Сведения о работе</h2>
@@ -233,6 +232,7 @@
       <dt>Автор</dt><dd>${escapeHtml(data.author || '—')}</dd>
       <dt>Учебное заведение</dt><dd>${escapeHtml(data.institution || '—')}</dd>
       <dt>Тип работы</dt><dd>${escapeHtml(data.type || '—')}</dd>
+      <dt>Предмет</dt><dd>${escapeHtml(data.subject || '—')}</dd>
       <dt>Количество слов</dt><dd>${data.wordCount ? Number(data.wordCount).toLocaleString('ru-RU') : '—'}</dd>
       <dt>Дата проверки</dt><dd>${formatDate(data.savedAt)}</dd>
     </dl>
@@ -287,6 +287,12 @@
     return parts.map((text) => `<p>${escapeHtml(text)}</p>`).join('');
   }
 
+  function formatShareLabel(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    return `${(Math.round(n * 10) / 10).toFixed(1).replace('.', ',')}%`;
+  }
+
   function reportTableRows(data) {
     const brief = Array.isArray(data.sources) ? data.sources : [];
     const fullSources = data.fullReport && Array.isArray(data.fullReport.sources)
@@ -297,7 +303,7 @@
         title: source.title,
         docId: source.docId || '—',
         percent: source.percent,
-        percentLabel: source.percent != null ? `${source.percent}%` : '—',
+        percentLabel: source.percent != null ? formatShareLabel(source.percent) : '—',
         fragmentHtml: borrowedFragmentHtml(source.fragments),
       }));
     }

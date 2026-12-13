@@ -44,6 +44,8 @@ export interface SimilarDocumentForReport {
 export interface CheckResultForReport {
   filename: string
   title?: string
+  /** Название курса СЭО. Пусто у работ, загруженных на сайте. */
+  subject?: string
   author?: string
   checker?: string
   category?: string
@@ -327,6 +329,16 @@ export async function generatePDFReport(result: CheckResultForReport): Promise<U
     const extraTitleLines = Math.max(0, titleLines.length - 1)
     y += rowHeight + extraTitleLines * 4
 
+    doc.setFont(FONT, "normal")
+    doc.setTextColor(0, 0, 0)
+    doc.text("Предмет:", labelX, y)
+    doc.setFont(FONT, "normal")
+    doc.setTextColor(110, 110, 120)
+    const subjectText = result.subject?.trim() || "—"
+    const subjectLines = doc.splitTextToSize(subjectText, titleMaxWidth)
+    doc.text(subjectLines, valueX, y, { maxWidth: titleMaxWidth })
+    y += rowHeight + Math.max(0, subjectLines.length - 1) * 4
+
     // Нижняя разделительная линия под блоком реквизитов
     doc.setDrawColor(230, 235, 246)
     doc.setLineWidth(0.4)
@@ -345,6 +357,10 @@ export async function generatePDFReport(result: CheckResultForReport): Promise<U
     doc.text(`Тип работы: ${categoryLabel(result.category)}`, margin, y)
     y += 6
     doc.text(`Название работы: ${result.title || result.filename || "—"}`, margin, y, {
+      maxWidth: pageWidth - 2 * margin,
+    })
+    y += 6
+    doc.text(`Предмет: ${result.subject?.trim() || "—"}`, margin, y, {
       maxWidth: pageWidth - 2 * margin,
     })
     y += 8

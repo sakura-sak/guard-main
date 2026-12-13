@@ -31,7 +31,7 @@ function mapBorrowRows(
   for (const m of data.borrowMatches) {
     if (!m.sourceId || m.sourceId <= 0) continue
     const sim = simById.get(m.sourceId)
-    const pct = Math.round(m.similarity ?? 0)
+    const pct = Math.round((m.similarity ?? 0) * 10) / 10
     const typeLabel = m.matchTypeLabel || ""
     const cat = (sim?.category && labels.get(sim.category)) || sim?.category || m.category || "—"
     rows.push({
@@ -39,7 +39,7 @@ function mapBorrowRows(
       docId: String(m.sourceId),
       docType: typeLabel && typeLabel !== "Локальное" ? `${cat} · ${typeLabel}` : cat,
       percent: pct,
-      percentLabel: `${pct}%`,
+      percentLabel: `${pct.toFixed(1).replace(".", ",")}%`,
       matchType: m.matchType,
       matchTypeLabel: typeLabel || undefined,
     })

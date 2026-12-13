@@ -53,6 +53,7 @@ export async function buildReportPayloadForDocument(
   return {
     filename: doc.filename || `${doc.title || "document"}.txt`,
     title: doc.title,
+    subject: doc.courseName?.trim() || undefined,
     author: getDocumentAuthorLabel(doc),
     category: doc.category,
     uniquenessPercent: scores.originalityPercent,

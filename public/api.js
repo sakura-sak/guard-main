@@ -307,7 +307,7 @@
     (data.borrowMatches || []).forEach((m) => {
       if (!m.sourceId || m.sourceId <= 0) return;
       const sim = simById.get(m.sourceId);
-      const pct = Math.round(m.similarity ?? 0);
+      const pct = Math.round((m.similarity ?? 0) * 10) / 10;
       const typeLabel = m.matchTypeLabel || '';
       const cat = m.categoryLabel || categoryLabel(m.category || sim?.categoryLabel || sim?.category);
       rows.push({
@@ -316,7 +316,7 @@
         docId: String(m.sourceId),
         docType: typeLabel && typeLabel !== 'Локальное' ? `${cat} · ${typeLabel}` : cat,
         percent: pct,
-        percentLabel: `${pct}%`,
+        percentLabel: `${pct.toFixed(1).replace('.', ',')}%`,
         matchType: m.matchType || null,
         matchTypeLabel: typeLabel || null,
         kind: m.matchType && m.matchType !== 'local' ? 'ml' : 'local',

@@ -56,6 +56,12 @@ export interface StoredDocument {
   localSourcesFrozen?: boolean
   /** Снимок отчёта. Не заполняется в списках для сравнения. */
   reportSnapshot?: unknown
+  /** Группа автора из карточки пользователя. */
+  authorGroup?: string
+  /** Роль автора: student, teacher, admin, superadmin. */
+  authorRole?: string
+  /** Название курса СЭО. Пусто у работ, загруженных на сайте. */
+  courseName?: string
 }
 
 const DATA_DIR = path.join(process.cwd(), "data")
@@ -108,6 +114,8 @@ const DOC_ORG_INCLUDE = {
   user: {
     select: {
       fullName: true,
+      groupName: true,
+      role: true,
       institution: { select: { name: true } },
       faculty: { select: { name: true } },
     },
@@ -175,6 +183,9 @@ function mapRowToStoredDocument(row: any): StoredDocument {
       typeof row.localPlagiarismPercent === "number" ? row.localPlagiarismPercent : undefined,
     aiPercentMl: typeof row.aiPercentMl === "number" ? row.aiPercentMl : undefined,
     lexicalNaturalness: typeof row.lexicalNaturalness === "number" ? row.lexicalNaturalness : undefined,
+    authorGroup: row.user?.groupName?.trim() || undefined,
+    authorRole: row.user?.role || undefined,
+    courseName: typeof row.courseName === "string" && row.courseName.trim() ? row.courseName.trim() : undefined,
     processingTimeMs: typeof row.processingTimeMs === "number" ? row.processingTimeMs : undefined,
     expiresAt: row.expiresAt instanceof Date ? row.expiresAt.toISOString() : row.expiresAt ?? undefined,
     analysisCompletedAt:

@@ -169,6 +169,15 @@ a { color: inherit; text-decoration: none; }
 .filter-range { display: flex; align-items: center; gap: 8px; }
 .filter-range input { flex: 1; min-width: 0; }
 .filter-range span { color: var(--muted); }
+.filter-popover__panel input:disabled { opacity: 0.55; cursor: not-allowed; }
+.filter-group-empty {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--ink-2); cursor: pointer; user-select: none;
+}
+.filter-popover__panel .filter-group-empty input {
+  width: 16px; height: 16px; margin: 0; padding: 0; border-radius: 4px;
+  accent-color: var(--primary); box-shadow: none; background: #fff; flex: none;
+}
 
 /* Dashboard global filter strip */
 .dash-filter {
@@ -386,19 +395,32 @@ a { color: inherit; text-decoration: none; }
   overflow-wrap: anywhere; word-break: break-word;
 }
 .adm-table .col-narrow { width: 52px; padding-left: 4px; padding-right: 4px; text-align: center; }
-.adm-table--checks .col-id { width: 5%; text-align: right; font-variant-numeric: tabular-nums; }
-.adm-table--checks .col-work { width: 13%; }
-.adm-table--checks .col-author { width: 12%; }
-.adm-table--checks .col-uo { width: 6%; }
-.adm-table--checks .col-faculty { width: 11%; text-align: center; }
-.adm-table--checks .col-type { width: 10%; }
+.adm-table--checks .col-id { width: 5%; padding-left: 4px; text-align: left; font-variant-numeric: tabular-nums; }
+.adm-table--checks .col-work { width: 11%; }
+.adm-table--checks .col-subject { width: 10%; }
+.adm-table--checks .col-author { width: 9%; }
+.adm-table--checks .col-group { width: 6%; padding-right: 2px; }
+.adm-table--checks .col-uo { width: 4%; padding-left: 2px; }
+.adm-table--checks .col-faculty { width: 6%; text-align: center; }
+.adm-table--checks .col-type { width: 6%; }
 .adm-table--checks .col-narrow { width: 5%; padding-left: 4px; padding-right: 4px; text-align: center; }
 .adm-table--checks .col-ai { width: 4%; padding-left: 4px; padding-right: 4px; text-align: center; }
 .adm-table--checks .col-time { width: 6%; padding-left: 4px; padding-right: 4px; text-align: center; }
-.adm-table--checks .col-date { width: 7%; }
-.adm-table--checks .col-status { width: 9%; }
-.adm-table--checks .col-actions { width: 12%; padding-left: 4px; padding-right: 4px; }
-.adm-table--checks .status-pill { white-space: normal; line-height: 1.25; text-align: center; }
+.adm-table--checks .col-date {
+  width: 9%; padding-left: 4px; padding-right: 4px;
+  white-space: nowrap; overflow-wrap: normal; word-break: normal;
+  font-variant-numeric: tabular-nums;
+}
+.adm-table--checks .col-status {
+  width: 10%; padding-left: 4px; padding-right: 4px;
+  overflow-wrap: normal; word-break: normal;
+}
+.adm-table--checks .col-actions { width: 9%; padding-left: 4px; padding-right: 4px; }
+.adm-table--checks .status-pill {
+  white-space: nowrap; line-height: 1.25; text-align: center;
+  padding: 3px 6px; letter-spacing: 0;
+}
+.adm-table--checks .uc-timer { max-width: 100%; flex-wrap: wrap; justify-content: flex-start; }
 .adm-table tbody tr:last-child td { border-bottom: none; }
 .adm-table tbody tr:hover td { background: var(--bg-2); }
 .adm-table__row { cursor: pointer; transition: background .15s; }
@@ -973,6 +995,13 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
 .uc-timer strong { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 .sub-status { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .sub-actions { display: flex; flex-wrap: nowrap; gap: 4px; }
+.adm-table--checks .sub-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 28px);
+  gap: 4px;
+  width: max-content;
+  margin-left: auto;
+}
 .adm-table .uc-icon-btn { width: 28px; height: 28px; }
 
 .custom-select { position: relative; }
@@ -1724,6 +1753,14 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
                 <div class="filter-popover__field"><span class="filter-popover__label">Факультет</span>
                   <div class="multi-select" id="subsFilterFaculty" data-options='[{"value":"ФИТУ","label":"ФИТУ"},{"value":"ФКСиС","label":"ФКСиС"},{"value":"ИИТ","label":"ИИТ"},{"value":"ФКП","label":"ФКП"}]'></div>
                 </div>
+                <div class="filter-popover__field">
+                  <span class="filter-popover__label">Группа</span>
+                  <input type="text" id="subsFilterGroup" placeholder="050501" autocomplete="off"/>
+                  <label class="filter-group-empty">
+                    <input type="checkbox" id="subsFilterGroupEmpty"/>
+                    Без группы
+                  </label>
+                </div>
                 <div class="filter-popover__actions">
                   <button class="btn btn--ghost" type="button" id="subsFilterReset">Сбросить</button>
                   <button class="btn btn--primary" type="button" id="subsFilterApply">Применить</button>
@@ -1741,7 +1778,7 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
         <div class="toolbar">
           <div class="toolbar__search">
             <i data-lucide="search" class="icon-18"></i>
-            <input type="text" id="submissionsSearch" placeholder="Поиск по id, работе или автору..."/>
+            <input type="text" id="submissionsSearch" placeholder="Поиск по id, работе, предмету или автору..."/>
           </div>
         </div>
         <div class="table-wrap">
@@ -1750,13 +1787,15 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
               <tr>
                 <th class="col-id">ID</th>
                 <th class="col-work">Работа</th>
+                <th class="col-subject">Предмет</th>
                 <th class="col-author">Автор</th>
+                <th class="col-group">Группа</th>
                 <th class="admin-col-uo col-uo">УО</th>
                 <th class="col-faculty">Факультет</th>
                 <th class="col-type">Тип</th>
                 <th class="col-narrow" title="Оригинальность">Ориг.</th>
                 <th class="col-narrow col-ai">ИИ</th>
-                <th class="col-time" title="Время обработки файла">Время ОФ</th>
+                <th class="col-time" data-tooltip="Время обработки файла" title="Время обработки файла">Время</th>
                 <th class="col-date">Дата</th>
                 <th class="col-status">Статус</th>
                 <th class="col-actions"></th>
@@ -3667,7 +3706,9 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
         return {
           id:             d.id,
           title:          d.title,
+          subject:        d.courseName || '—',
           author:         d.author || d.userId || '—',
+          group:          d.authorRole === 'teacher' || !d.group ? '—' : d.group,
           userId:         d.userId || null,
           uo:             d.institution || null,
           faculty:        d.faculty || null,
@@ -4163,6 +4204,7 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
     timeMin: null, timeMax: null,
     dateFrom: '', dateTo: '',
     uo: [], faculty: [],
+    groupQuery: '', groupEmpty: false,
   };
   const subTbody = document.getElementById('submissionsTbody');
   const subPagi = document.getElementById('submissionsPagination');
@@ -4184,7 +4226,7 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
     const { slice, page } = paginate(filtered, subPage);
     subPage = page;
     if (!filtered.length) {
-      subTbody.innerHTML = `<tr><td colspan="12" class="empty">Работы не найдены</td></tr>`;
+      subTbody.innerHTML = `<tr><td colspan="14" class="empty">Работы не найдены</td></tr>`;
     } else {
       subTbody.innerHTML = slice.map((s) => {
         const eff = getEffectiveStatus(s);
@@ -4224,13 +4266,15 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
         <tr>
           <td class="col-id">${escapeHtml(String(s.id))}</td>
           <td class="col-work"><div class="adm-table__name">${escapeHtml(s.title)}</div></td>
+          <td class="col-subject">${escapeHtml(s.subject || '—')}</td>
           <td class="col-author">${escapeHtml(s.author)}</td>
+          <td class="col-group">${escapeHtml(s.group || '—')}</td>
           <td class="admin-col-uo col-uo">${escapeHtml(uo)}</td>
           <td class="col-faculty">${escapeHtml(faculty)}</td>
           <td class="col-type">${escapeHtml(s.type)}</td>
           <td class="col-narrow">${percentCell}</td>
           <td class="col-narrow col-ai">${aiCell}</td>
-          <td class="col-time">${fmtProcTime(s.processingTime)}</td>
+          <td class="col-time" data-tooltip="Время обработки файла" title="Время обработки файла">${fmtProcTime(s.processingTime)}</td>
           <td class="col-date">${fmtDate(s.date)}</td>
           <td class="col-status">
             <div class="sub-status">
@@ -4290,6 +4334,23 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
   const msSubStatus = initMultiSelect('subsFilterStatus', 'Все');
   const msSubUO = initMultiSelect('subsFilterUO', 'Все');
   const msSubFaculty = initMultiSelect('subsFilterFaculty', 'Все');
+  const subsFilterGroupInput = document.getElementById('subsFilterGroup');
+  const subsFilterGroupEmpty = document.getElementById('subsFilterGroupEmpty');
+  subsFilterGroupEmpty.addEventListener('change', () => {
+    if (subsFilterGroupEmpty.checked) {
+      subsFilterGroupInput.value = '';
+      subsFilterGroupInput.disabled = true;
+    } else {
+      subsFilterGroupInput.disabled = false;
+      subsFilterGroupInput.focus();
+    }
+  });
+  subsFilterGroupInput.addEventListener('input', () => {
+    if (subsFilterGroupInput.value.trim()) {
+      subsFilterGroupEmpty.checked = false;
+      subsFilterGroupInput.disabled = false;
+    }
+  });
   cascadeFacultyOptions(msSubUO, msSubFaculty);
   if (window.lucide) window.lucide.createIcons();
   document.getElementById('subsFilterBtn').addEventListener('click', (e) => {
@@ -4307,6 +4368,7 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
     if (subFilter.dateFrom || subFilter.dateTo) n++;
     if (subFilter.uo.length) n++;
     if (subFilter.faculty.length) n++;
+    if (subFilter.groupEmpty || subFilter.groupQuery) n++;
     subFilterBadge.hidden = n === 0;
     subFilterBadge.textContent = n;
   };
@@ -4324,6 +4386,8 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
       dateTo: document.getElementById('subsFilterDateTo').value,
       uo: msSubUO.getValues(),
       faculty: msSubFaculty.getValues(),
+      groupQuery: subsFilterGroupEmpty.checked ? '' : subsFilterGroupInput.value.trim(),
+      groupEmpty: subsFilterGroupEmpty.checked,
     };
     updateSubFilterBadge();
     subFilterPanel.hidden = true;
@@ -4335,9 +4399,12 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
     msSubStatus.setValues([]);
     msSubUO.setValues([]);
     msSubFaculty.setValues([]);
+    subsFilterGroupInput.value = '';
+    subsFilterGroupInput.disabled = false;
+    subsFilterGroupEmpty.checked = false;
     ['subsFilterOrigMin','subsFilterOrigMax','subsFilterAiMin','subsFilterAiMax','subsFilterDateFrom','subsFilterDateTo']
       .forEach((id) => { document.getElementById(id).value = ''; });
-    subFilter = { type: [], status: [], origMin: null, origMax: null, aiMin: null, aiMax: null, timeMin: null, timeMax: null, dateFrom: '', dateTo: '', uo: [], faculty: [] };
+    subFilter = { type: [], status: [], origMin: null, origMax: null, aiMin: null, aiMax: null, timeMin: null, timeMax: null, dateFrom: '', dateTo: '', uo: [], faculty: [], groupQuery: '', groupEmpty: false };
     updateSubFilterBadge();
     subFilterPanel.hidden = true;
     subPage = 1;
@@ -4492,7 +4559,13 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
     const q = subQuery.toLowerCase().trim();
     const inRange = (v, lo, hi) => v == null ? (lo == null && hi == null) : (lo == null || v >= lo) && (hi == null || v <= hi);
     return submissions.filter((s) => {
-      if (!(!q || String(s.id).includes(q) || s.title.toLowerCase().includes(q) || s.author.toLowerCase().includes(q))) return false;
+      if (!(!q || String(s.id).includes(q) || s.title.toLowerCase().includes(q) || (s.subject || '').toLowerCase().includes(q) || s.author.toLowerCase().includes(q))) return false;
+      const groupName = s.group || '—';
+      if (subFilter.groupEmpty) {
+        if (groupName !== '—') return false;
+      } else if (subFilter.groupQuery && (groupName === '—' || !groupName.toLowerCase().includes(subFilter.groupQuery.toLowerCase()))) {
+        return false;
+      }
       if (subFilter.type.length && !subFilter.type.includes(s.type)) return false;
       if (subFilter.status.length && !subFilter.status.includes(getEffectiveStatus(s))) return false;
       if (!inRange(s.percent, subFilter.origMin, subFilter.origMax)) return false;
@@ -4516,21 +4589,22 @@ body.is-uni-admin #settingsModal .settings-grid { grid-template-columns: minmax(
       const row = {
         'ID': s.id,
         'Работа': s.title,
+        'Предмет': s.subject || '—',
         'Автор': s.author,
+        'Группа': s.group || '—',
         'Факультет': faculty,
         'Тип': s.type,
         'Оригинальность, %': s.percent,
         'ИИ, %': s.ai == null ? '—' : s.ai,
-        'Время ОФ, сек': s.processingTime || 0,
+        'Время, сек': s.processingTime || 0,
         'Дата': fmtDate(s.date),
         'Статус': statusLabel(getEffectiveStatus(s)),
       };
       if (__isSuperAdmin) row['УО'] = uo;
       return row;
     });
-    const cols = [{ wch: 8 }, { wch: 44 }, { wch: 28 }];
+    const cols = [{ wch: 8 }, { wch: 36 }, { wch: 28 }, { wch: 24 }, { wch: 14 }, { wch: 22 }, { wch: 22 }, { wch: 14 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
     if (__isSuperAdmin) cols.push({ wch: 12 });
-    cols.push({ wch: 28 }, { wch: 26 }, { wch: 16 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 12 });
     exportXlsx(`submissions_${xlsxDate()}.xlsx`, 'Проверки', data, cols);
   });
 

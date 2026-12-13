@@ -12,6 +12,8 @@ export type ReportPrintPayload = {
   author: string
   institution: string
   type: string
+  /** Название курса СЭО. Пусто у работ с сайта. */
+  subject: string | null
   wordCount: number | null
   savedAt: string
   orig: number
@@ -80,6 +82,7 @@ export async function buildReportPrintPayload(
     author: getDocumentAuthorLabel(doc),
     institution: resolveDocumentInstitution(doc),
     type: typeLabel,
+    subject: doc.courseName?.trim() || null,
     wordCount: doc.wordCount ?? null,
     savedAt: doc.uploadDate || new Date().toISOString(),
     orig,
@@ -136,7 +139,7 @@ function buildFullReportBlock(
       author: match.sourceAuthor || "—",
       docType: match.matchTypeLabel || match.category || "—",
       date: match.sourceDate ?? null,
-      percent: Math.round(match.similarity ?? 0),
+      percent: Math.round((match.similarity ?? 0) * 10) / 10,
       fragments: fragmentsForPrint(match),
     }))
   return { sources }

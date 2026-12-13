@@ -46,7 +46,11 @@ describe("local-storage", () => {
   })
 
   it("reads documents from mocked prisma", async () => {
-    expect((await getDocumentByIdFromDb(42))?.title).toBe("Лабораторная работа")
+    const stored = await getDocumentByIdFromDb(42)
+    expect(stored?.title).toBe("Лабораторная работа")
+    expect(stored?.authorGroup).toBe("050501")
+    expect(stored?.authorRole).toBe("student")
+    expect(stored?.courseName).toBe("Основы алгоритмизации и программирования")
     expect((await getUserDocuments("7123456")).length).toBeGreaterThan(0)
     expect((await getUserFinalDocuments("7123456")).length).toBeGreaterThanOrEqual(0)
     const pool = await getDocumentsForComparison("lab", "bsuir", 1, "other")

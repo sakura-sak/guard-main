@@ -51,6 +51,8 @@ export type CreateProcessingDocumentInput = {
   localMatches?: LocalMatchSnapshot[]
   submittedVia?: string | null
   lessonType?: string | null
+  /** Название курса СЭО. Для загрузок с сайта не задаётся. */
+  courseName?: string | null
 }
 
 export type CreateProcessingDocumentResult =
@@ -94,6 +96,7 @@ export async function createProcessingDocumentWithJob(
           localPlagiarismPercent: localPlag,
           submittedVia: input.submittedVia ?? null,
           lessonType: input.lessonType ?? null,
+          courseName: input.courseName?.trim() ? input.courseName.trim().slice(0, 255) : null,
           localSourcesFrozen: Array.isArray(input.localMatches),
           contentPayload: { create: { text: input.content } },
           signaturePayload: {

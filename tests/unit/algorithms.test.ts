@@ -120,7 +120,7 @@ describe("plagiarism algorithms", () => {
     expect(normalized).toContain("Этот абзац вставлен")
     expect(normalized).toContain("В этом курсовом проекте")
     expect(normalized).toContain("учет клиентов")
-    expect(normalized).toContain("METANIT")
+    expect(normalized).not.toContain("METANIT")
     expect(normalized).not.toMatch(/содеражание/i)
     expect(normalized).not.toMatch(/введение6/i)
     expect(normalized).not.toMatch(/антиплагиат»44/i)
@@ -161,6 +161,150 @@ describe("plagiarism algorithms", () => {
     expect(normalized).not.toContain("SupplyController")
     expect(normalized).not.toContain("CREATE TABLE")
     expect(normalized).not.toContain("Ведомость документов")
+  })
+
+  it("skips appendix entries of a flat one-line PDF contents page and section headings like ПРИЛОЖЕНИЯ 1.1", () => {
+    const toc =
+      "СОДЕРЖАНИЕ Введение ................................ 6 1 Анализ области применения ................ 8 " +
+      "Список использованных источников ................................ .   78  Приложение   А   (обязательное)   " +
+      "Отчет о проверке на заимствования в системе «Антиплагиат»   ................................ ......   80  " +
+      "Приложение   Б   (обязательное)   Листинг кода алгоритмов   ................................ ............   81  " +
+      "Ведомость курсового проекта ………………………………………………….97"
+    const raw = [
+      toc,
+      "",
+      "6  ВВЕДЕНИЕ  Сегмент рынка вторичной недвижимости представляет собой перспективное направление.",
+      "",
+      "8  1   АНАЛИЗ   ОБЛАСТИ ПРИМЕНЕНИЯ ПРОГРАММНОГО  ПРИЛОЖЕНИЯ  1.1.   Описание   предметной области  Программное средство для автоматизации продажи.",
+      "",
+      "37  3   РАЗРБОТКА ПРОГРАММНОГО ПРИЛОЖЕНИЯ  3.1   Проектирование   интерфейса пользователя веб-сайта.",
+      "",
+      "80  ПРИЛОЖЕНИЕ А  (обязательное)  Отчет о проверке   на заимствования в системе «Антиплагиат»  Рисунок А.1   –   Проверка на заимствования в системе «Антиплагиат»",
+      "",
+      "81  ПРИЛОЖЕНИЕ Б  (обязательное)  Листинг кода  public String admin(@RequestParam(name=\"title\") String title) {}",
+    ].join("\n")
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized).toContain("Сегмент рынка вторичной недвижимости")
+    expect(normalized).toContain("Описание предметной области")
+    expect(normalized).toContain("Проектирование")
+    expect(normalized).not.toContain("public String admin")
+    expect(normalized).not.toContain("Рисунок А.1")
+  })
+
+  it("removes a title page that ends with a student signature or a split «Мин ск 2023»", () => {
+    const signed = [
+      "Министерство образования Республики Беларусь",
+      "Учреждение образования «Белорусский государственный университет информатики и радиоэлектроники»",
+      "ПОЯСНИТЕЛЬНАЯ ЗАПИСКА к курсовому проекту на тему «База данных для доставки еды»",
+      "Курсовой проект представлен на проверку 04.06.2024",
+      "(подпись студента)",
+      "РЕФЕРАТ",
+      "Цель проектирования: разработка веб-приложения для заказа еды и управления заказами.",
+    ].join("\n")
+    expect(normalizeContentForCheck(signed)).not.toMatch(/министерство|пояснительная записка/i)
+    expect(normalizeContentForCheck(signed)).toContain("Цель проектирования")
+    const pdf =
+      "Министерство образования Республики Беларусь Учреждение образования «БГУИР» Кафедра ПИКС " +
+      "ПОЯСНИТЕЛЬНАЯ ЗАПИСКА к курсовой работе Выполнил студент группы 013832 Мин ск 2023\n\n" +
+      "1 РЕФЕРАТ Веб-сервис для учета финансовой деятельности физического лица на Django."
+    expect(normalizeContentForCheck(pdf)).not.toMatch(/министерство|выполнил/i)
+    expect(normalizeContentForCheck(pdf)).toContain("Веб-сервис для учета")
+  })
+
+  it("removes the whole flat PDF contents even after an entry the parser does not understand", () => {
+    const raw =
+      "Реферат описывает систему инвентаризации оборудования предприятия.\n\n" +
+      "3 СОДЕРЖАНИЕ Введение ................................ 4 1 Анализ предметной области ........ 5 " +
+      "2.2 Анализ требований к программному средству. Специфика функциональных требований ................ 14 " +
+      "2.3 Постановка задачи на разработку программного средства .................. 28 " +
+      "3 Проектирование и разработка программного средства ................ 30 Заключение ................ 67\n\n" +
+      "4 ВВЕДЕНИЕ Целью данного курсового проекта является разработка системы инвентаризации."
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized).toContain("Целью данного курсового проекта")
+    expect(normalized).not.toContain("Постановка задачи на разработку")
+    expect(normalized).not.toMatch(/\.{4,}/)
+  })
+
+  it("cuts an early appendix with a long listing when it follows the bibliography", () => {
+    const body = "Глава описывает автомат по продаже билетов, его меню, проверки ввода и работу с файлами. ".repeat(40)
+    const raw = [
+      body,
+      "ЗАКЛЮЧЕНИЕ",
+      "Программа автоматизирует работу администратора.",
+      "СПИСОК ИСПОЛЬЗУЕМЫХ ИСТОЧНИКОВ",
+      "1. Навроцкий, А. А. Основы алгоритмизации / А. А. Навроцкий. - Минск: БГУИР, 2014. - 160 с.",
+      "2. Документация по Visual Studio [Электронный ресурс]. - Режим доступа: https://docs.microsoft.com.",
+      "ПРИЛОЖЕНИЕ А",
+      "(обязательное)",
+      "#include <iostream> int main() { std::cout << ticket.price; return 0; } ".repeat(150),
+    ].join("\n")
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized).toContain("Программа автоматизирует работу администратора")
+    expect(normalized).not.toContain("#include")
+    expect(normalized).not.toContain("Навроцкий")
+  })
+
+  it("keeps a long work when a shuffled contents block mixes references with an appendix line at the start", () => {
+    const body = "Менеджер авторизован в системе и имеет права для удаления объектов недвижимости из каталога. ".repeat(300)
+    const raw = [
+      "Оценивать сотрудников [Электронный ресурс]. – Режим доступа: https://example.by/a. – Дата доступа: 01.03.2023.",
+      "Пошаговая инструкция [Электронный ресурс]. – Режим доступа: https://example.by/b. – Дата доступа: 22.02.2023.",
+      "ПРИЛОЖЕНИЕ А (обязательное) о Отчет проверке",
+      body,
+    ].join("\n")
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized.length).toBeGreaterThan(body.length * 0.9)
+  })
+
+  it("removes the bibliography but keeps [1]-style citations in the text", () => {
+    const raw = [
+      "СОДЕРЖАНИЕ",
+      "Введение ....................... 3",
+      "Список использованных источников ....................... 25",
+      "",
+      "ВВЕДЕНИЕ",
+      "Архитектура описана в работе [1], а методы тестирования приведены в списке литературы в конце записки.",
+      "ЗАКЛЮЧЕНИЕ",
+      "В ходе работы создано программное средство для учёта заказов [2].",
+      "",
+      "25",
+      "СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ",
+      "[1] Фаулер, М. Архитектура корпоративных программных приложений / М. Фаулер. – М. : Вильямс, 2006. – 544 с.",
+      "[2] Spring Boot [Электронный ресурс]. – Режим доступа : https://spring.io. – Дата доступа : 01.03.2023.",
+    ].join("\n")
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized).toContain("описана в работе [1]")
+    expect(normalized).toContain("приведены в списке литературы")
+    expect(normalized).toContain("учёта заказов [2]")
+    expect(normalized).not.toContain("Фаулер")
+    expect(normalized).not.toContain("spring.io")
+    expect(normalized).not.toMatch(/СПИСОК ИСПОЛЬЗОВАННЫХ/)
+  })
+
+  it("removes the bibliography of a flat PDF page and keeps text without one", () => {
+    const pdf =
+      "Заключение. Программное средство внедрено в работу отдела продаж и сокращает время обработки заявок.\n\n" +
+      "78  СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ  [1] Иванов, И. И. Базы данных / И. И. Иванов. – Минск : БГУИР, 2020. – 120 с."
+    expect(normalizeContentForCheck(pdf)).toContain("сокращает время обработки заявок")
+    expect(normalizeContentForCheck(pdf)).not.toContain("Иванов")
+    const plain =
+      "Литература по теме обширна, но в работе использованы только собственные измерения 2023 года и выводы автора."
+    expect(normalizeContentForCheck(plain)).toBe(plain)
+  })
+
+  it("does not drop a long work because of an appendix heading inserted near its start", () => {
+    const para = "Глава описывает архитектуру программного средства, модули, данные и порядок их взаимодействия. "
+    const raw = [
+      para.repeat(20),
+      "ПРИЛОЖЕНИЕ А",
+      "(обязательное)",
+      para.repeat(200) + "Заключение подводит итоги работы.",
+      "ПРИЛОЖЕНИЕ Б",
+      "public class Listing {}",
+    ].join("\n")
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized).toContain("Заключение подводит итоги работы")
+    expect(normalized).not.toContain("public class Listing")
   })
 
   it("keeps the chapter after a caption word приложения when the next page starts with its number", () => {
@@ -328,6 +472,13 @@ describe("plagiarism algorithms", () => {
   it("computes Jaccard of two shingle sets", () => {
     expect(jaccardSimilarity(new Set(["a", "b"]), new Set(["b", "c"]))).toBeCloseTo(1 / 3)
     expect(jaccardSimilarity(new Set(), new Set(["a"]))).toBe(0)
+  })
+
+  it("joins a pdf hyphen fragment and a word split by a line break", () => {
+    const raw = "Заголовок\nАльтернат\nива описана в таблице.\n4\nХарактеристик\nа сценария остаётся в тексте проверки целиком."
+    const normalized = normalizeContentForCheck(raw)
+    expect(normalized).toContain("Альтернатива")
+    expect(normalized).toContain("Характеристика")
   })
 
   it("joins a wrapped hyphen and drops a page number for both formats", () => {

@@ -6,6 +6,7 @@
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 import mammoth from "mammoth"
+import { joinPdfTextItems, type PdfTextItem } from "@/lib/pdf-text-items"
 
 const require = createRequire(process.cwd() + "/package.json")
 
@@ -13,7 +14,8 @@ type PdfjsModule = {
   getDocument: (src: { data: Uint8Array }) => { promise: Promise<{
     numPages: number
     getPage: (n: number) => Promise<{
-      getTextContent: () => Promise<{ items: Array<{ str?: string }> }>
+      getViewport: (params: { scale: number }) => { height: number }
+      getTextContent: () => Promise<{ items: PdfTextItem[] }>
     }>
   }> }
   GlobalWorkerOptions: { workerSrc: string }
@@ -38,7 +40,15 @@ async function parsePdf(data: ArrayBuffer): Promise<string> {
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i)
     const content = await page.getTextContent()
-    parts.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "))
+    const viewport = page.getViewport({ scale: 1 })
+    const height = viewport.height
+    const items = content.items.filter((item) => {
+      const str = (item.str ?? "").trim()
+      if (!/^\d{1,3}$/.test(str) || !item.transform) return true
+      const y = item.transform[5]
+      return y > height * 0.08 && y < height * 0.92
+    })
+    parts.push(joinPdfTextItems(items))
   }
   return parts.join("\n\n")
 }

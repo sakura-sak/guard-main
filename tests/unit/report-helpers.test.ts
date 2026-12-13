@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { buildReportPrintPayload } from "@/lib/report-print-payload"
 import { buildReportQrLinks, resolvePublicBaseUrl } from "@/lib/report-qr-links"
 import { decodePathSegmentSig, getQrSignature, reportVerifyResponse } from "@/lib/report-verify-get"
 import { qrPngDataUrl } from "@/lib/report-qr-images"
@@ -47,6 +48,50 @@ describe("report helpers", () => {
     expect(forbidden.status).toBe(403)
     const badId = await reportVerifyResponse(Number.NaN, sig, true)
     expect(badId.status).toBe(400)
+  })
+
+  it("puts the SEO course name into the printable report", async () => {
+    prismaMock.document.findUnique.mockResolvedValue({
+      ...sampleDocumentRow,
+      reportSnapshot: {
+        borrowMatches: [],
+        originalityPercent: 81.7,
+        plagiarismPercent: 18.3,
+        aiPercent: 7,
+        lexicalNaturalness: null,
+        localPlagiarismPercent: 12.5,
+        mlPlagiarismPercent: 18.3,
+        similarDocuments: [],
+        fragments: [],
+        byType: { exact: 0, paraphrase: 0, semantic: 0, local: 0 },
+        highlight: { text: "", spans: [] },
+      },
+    })
+    prismaMock.documentType.findMany.mockResolvedValue([
+      { name: "lab", displayName: "Лабораторная работа", isActive: true },
+    ])
+    const payload = await buildReportPrintPayload(42, "https://antiplagiat.bsuir.by")
+    expect(payload?.subject).toBe("Основы алгоритмизации и программирования")
+
+    prismaMock.document.findUnique.mockResolvedValue({
+      ...sampleDocumentRow,
+      courseName: "   ",
+      reportSnapshot: {
+        borrowMatches: [],
+        originalityPercent: 80,
+        plagiarismPercent: 20,
+        aiPercent: null,
+        lexicalNaturalness: null,
+        localPlagiarismPercent: 0,
+        mlPlagiarismPercent: 20,
+        similarDocuments: [],
+        fragments: [],
+        byType: { exact: 0, paraphrase: 0, semantic: 0, local: 0 },
+        highlight: { text: "", spans: [] },
+      },
+    })
+    const empty = await buildReportPrintPayload(42, "https://antiplagiat.bsuir.by")
+    expect(empty?.subject).toBeNull()
   })
 
   it("renders a png data url for QR", async () => {

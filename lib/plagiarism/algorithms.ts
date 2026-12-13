@@ -130,14 +130,35 @@ const CONTENTS_WORD = [
   `о${SAME_LINE_SPACE}{0,2}г${SAME_LINE_SPACE}{0,2}л${SAME_LINE_SPACE}{0,2}а${SAME_LINE_SPACE}{0,2}в${SAME_LINE_SPACE}{0,2}л${SAME_LINE_SPACE}{0,2}е${SAME_LINE_SPACE}{0,2}н${SAME_LINE_SPACE}{0,2}и${SAME_LINE_SPACE}{0,2}е`,
 ].join("|")
 
+/** Начало титула или листа задания. */
+const TITLE_START_RE = /министерств[оа]\s+образования|учреждени[ея]\s+образования/iu
+/** Конец титула. PDF рвёт и слово, и год пробелами: «Мин ск 202 3». */
+const MINSK_YEAR_RE = /м\s*и\s*н\s*с\s*к\s*,?\s*(?:19|20)(?:\s*\d){2}(?!\d)/giu
+/** Конец титула без строки «Минск 2024»: «Курсовой проект представлен на проверку … (подпись студента)». */
+const STUDENT_SIGNATURE_RE = /\(\s*подпись\s+студента\s*\)/giu
+/** Первый раздел самой работы. Только прописными: «Введение (с указанием цели…)» в задании не считается. */
+const BODY_START_RE = /(?<![\p{L}])(?:РЕФЕРАТ|СОДЕРЖАНИЕ|ОГЛАВЛЕНИЕ|ВВЕДЕНИЕ)(?![\p{L}])/u
+/** Титул вместе с листом задания на курсовой проект. */
+const TITLE_PAGES_WINDOW = 15_000
+
+/**
+ * Титул (и лист задания перед ним или после него): от «Министерство образования» /
+ * «Учреждение образования» до последнего «Минск 2024» или «(подпись студента)»
+ * перед первым разделом работы. Если раздела нет рядом, титул ищется в первых 4000 символах.
+ */
 function stripTitleBlock(text: string): string {
-  const start = /министерств[оа]\s+образования/iu.exec(text)
+  const start = TITLE_START_RE.exec(text)
   if (!start || start.index == null) return text
-  const tail = text.slice(start.index)
-  // PDF часто рвёт год пробелом: «Минск, 202 6».
-  const end = /минск\s*,?\s*(?:19|20)(?:\s*\d){2}(?!\d)/iu.exec(tail)
-  if (!end || end.index == null || end.index > TITLE_BLOCK_WINDOW) return text
-  return text.slice(start.index + end.index + end[0].length)
+  // Титул стоит в начале работы. «Министерство образования» в середине — это не титул.
+  if (start.index > Math.max(TITLE_BLOCK_WINDOW, text.length * 0.1)) return text
+  const bodyStart = BODY_START_RE.exec(text.slice(start.index, start.index + TITLE_PAGES_WINDOW))
+  const head = text.slice(start.index, start.index + (bodyStart ? bodyStart.index : TITLE_BLOCK_WINDOW))
+  let end = -1
+  for (const re of [MINSK_YEAR_RE, STUDENT_SIGNATURE_RE]) {
+    for (const m of head.matchAll(re)) end = Math.max(end, (m.index ?? 0) + m[0].length)
+  }
+  if (end < 0) return text
+  return text.slice(start.index + end)
 }
 
 function isContentsHeading(line: string): boolean {
@@ -203,18 +224,52 @@ function isAppendixHeading(line: string): boolean {
   return match != null && isAppendixHeadingWord(match[1] || "") && isAppendixMarker(match[2] || "")
 }
 
+const LONG_WORK_CHARS = 20_000
+/** Доля текста перед списком источников, без которой приложение после него не считается концом работы. */
+const MIN_BODY_SHARE_BEFORE_BIBLIOGRAPHY = 0.15
+
+/**
+ * В длинной работе приложения не занимают больше 60 % текста. «ПРИЛОЖЕНИЕ А»
+ * в начале — вставка или обрывок, а не повод снять с проверки всю работу.
+ */
+function isTooEarlyForAppendix(text: string, index: number): boolean {
+  return text.length > LONG_WORK_CHARS && index < text.length * 0.4 && !followsBibliography(text, index)
+}
+
+/** Описание источника: «– Режим доступа», «2017. – 169 с.». */
+const REFERENCE_ENTRY_RE = /режим\s+доступа|(?<!\d)(?:19|20)\d{2}\.?\s*[–—-]\s*\d{1,4}\s*с\./giu
+/** Разделы основной части. В настоящих приложениях их нет. */
+const BODY_HEADING_RE = /(?<![\p{L}])(?:ВВЕДЕНИЕ|ЗАКЛЮЧЕНИЕ|СПИСОК\s+ИСПОЛЬЗ(?:ОВАНН|УЕМ)ЫХ\s+ИСТОЧНИКОВ)(?![\p{L}])/u
+
+/**
+ * Приложение с большим листингом может начинаться раньше 40 % текста.
+ * Это настоящее приложение, если прямо перед ним идёт список источников,
+ * а после него нет разделов основной части.
+ */
+function followsBibliography(text: string, index: number): boolean {
+  // Перед настоящим списком источников идёт основная часть. Если её нет,
+  // это обрывок оглавления или списка в начале файла, а не конец работы.
+  if (index < text.length * MIN_BODY_SHARE_BEFORE_BIBLIOGRAPHY) return false
+  const before = text.slice(Math.max(0, index - 2500), index)
+  if ((before.match(REFERENCE_ENTRY_RE)?.length ?? 0) < 2) return false
+  return !BODY_HEADING_RE.test(text.slice(index))
+}
+
 function stripContentsAndAppendix(text: string): string {
   const lines = text.split(/\r?\n/)
   const result: string[] = []
   let inContents = false
   let inAppendix = false
+  let offset = 0
 
   for (const line of lines) {
+    const lineStart = offset
+    offset += line.length + 1
     if (inAppendix) continue
 
     if (!inContents && isAppendixTocLine(line)) continue
 
-    if (!inContents && isAppendixHeading(line)) {
+    if (!inContents && isAppendixHeading(line) && !isTooEarlyForAppendix(text, lineStart)) {
       inAppendix = true
       continue
     }
@@ -245,13 +300,57 @@ function stripFlatContentsBlock(text: string): string {
     const prefixLen = match[1]?.length ?? 0
     const wordAt = match.index + prefixLen
     if (wordAt < cursor) continue
-    const end = consumeFlatContentsEntries(text, match.index + match[0].length)
-    if (end == null) continue
+    const headingEnd = match.index + match[0].length
+    const parsed = consumeFlatContentsEntries(text, headingEnd)
+    // Разбор пунктов останавливается на первом непонятом пункте («…требований. ……… 26»).
+    // Дальше оглавление идёт цепочкой отточий с номерами страниц — снимаем её целиком.
+    const end = extendTocChain(text, parsed ?? headingEnd)
+    if (end === headingEnd) continue
     result += text.slice(cursor, expandHeadingCut(text, wordAt))
     cursor = end
   }
   result += text.slice(cursor)
   return result
+}
+
+/** Наибольшее расстояние между пунктами оглавления: длинное название пункта. */
+const TOC_ENTRY_GAP = 350
+
+/** Конец цепочки «название ...... 12 название ...... 15»: пункты идут не дальше TOC_ENTRY_GAP друг от друга. */
+function extendTocChain(text: string, from: number): number {
+  const re = new RegExp(TOC_LEADER_NEAR_RE.source, "gu")
+  let pos = from
+  for (;;) {
+    re.lastIndex = pos
+    const m = re.exec(text)
+    if (!m || m.index - pos > TOC_ENTRY_GAP) return pos
+    pos = m.index + m[0].length
+  }
+}
+
+/**
+ * Остаток оглавления без заголовка: заголовок «Содержание» уже снят построчно,
+ * а пункты стоят одной строкой. Три и больше пункта с отточиями подряд в начале работы.
+ */
+function stripTocRuns(text: string): string {
+  const re = new RegExp(TOC_LEADER_NEAR_RE.source, "gu")
+  const limit = text.length > LONG_WORK_CHARS ? text.length * 0.35 : text.length
+  let result = ""
+  let cursor = 0
+  for (let m = re.exec(text); m && m.index < limit; m = re.exec(text)) {
+    const firstEnd = m.index + m[0].length
+    const end = extendTocChain(text, firstEnd)
+    re.lastIndex = Math.max(end, firstEnd)
+    let entries = 1
+    for (const _ of text.slice(firstEnd, end).matchAll(new RegExp(TOC_LEADER_NEAR_RE.source, "gu"))) entries++
+    if (entries < 3) continue
+    // Начало первого пункта: начало строки, но не дальше одного названия пункта.
+    let from = Math.max(cursor, text.lastIndexOf("\n", m.index) + 1, m.index - TOC_ENTRY_GAP)
+    while (from < m.index && !/\s/u.test(text[from - 1] ?? " ")) from++
+    result += text.slice(cursor, from)
+    cursor = end
+  }
+  return result + text.slice(cursor)
 }
 
 function expandHeadingCut(text: string, wordAt: number): number {
@@ -341,6 +440,13 @@ function matchOneFlatEntry(text: string, start: number): number | null {
   return leaderEnd
 }
 
+/** Отточие и номер страницы: «....... 80», «. . . . 12», «………97». */
+const TOC_LEADER_NEAR_RE = /(?:\.[^\S\n]*){4,}\d{1,4}(?!\d)|…{2,}[^\S\n]*\.?[^\S\n]*\d{1,4}(?!\d)/u
+
+function countTocLeaders(text: string): number {
+  return text.match(new RegExp(TOC_LEADER_NEAR_RE.source, "gu"))?.length ?? 0
+}
+
 /**
  * Первое настоящее приложение и всё после него: несколько приложений, листинги и код.
  * Номер страницы перед заголовком («151 ПРИЛОЖЕНИЕ Б») тоже относится к приложению,
@@ -355,6 +461,14 @@ function stripInlineAppendix(text: string): string {
     if (prev && /[\p{L}\p{N}_]/u.test(prev)) continue
     const after = text.slice(match.index + match[0].length)
     if (/^[^\S\n]*[\.…]{2,}/u.test(after)) continue
+    // «ПРИЛОЖЕНИЯ 1.1 Описание…» — номер раздела после слова, а не приложение.
+    if (/^\d/u.test(match[2] || "") && /^\.\d/u.test(after)) continue
+    // Пункт оглавления, когда PDF дал всю страницу одной строкой:
+    // «Приложение А (обязательное) Отчет о проверке ....... 80».
+    if (TOC_LEADER_NEAR_RE.test(after.slice(0, 250).split("\n", 1)[0] || "")) continue
+    if (isTooEarlyForAppendix(text, match.index)) continue
+    // Внутри оглавления: рядом несколько отточий с номерами страниц.
+    if (countTocLeaders(text.slice(Math.max(0, match.index - 800), match.index + 800)) >= 2) continue
     const lineEnd = text.indexOf("\n", match.index)
     const line = text.slice(match.index, lineEnd === -1 ? text.length : lineEnd)
     if (hasTrailingPageNumber(line)) continue
@@ -375,12 +489,69 @@ function pageNumberBefore(text: string, index: number): number {
 }
 
 /**
+ * Заголовок списка источников: «СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ», «Список использованной
+ * литературы», «Список литературы», «Библиографический список», «ЛИТЕРАТУРА».
+ * Слова могут быть разорваны переводом строки, PDF иногда так делает.
+ */
+const BIBLIOGRAPHY_HEADING_RE =
+  /(?<![\p{L}\p{N}])(список\s+(?:использ(?:ованн?|уем)(?:ых|ой)\s+)?(?:источников|литературы)|библиографический\s+список|литература)(?![\p{L}])/giu
+
+/** После заголовка идёт описание источника: год, «Режим доступа», URL, «С. 15». */
+const BIBLIOGRAPHY_ENTRY_RE =
+  /(?<!\d)(?:19|20)\d{2}(?!\d)|режим\s+доступа|(?<![\p{L}])url(?![\p{L}])|https?:\/\/|www\.|(?<![\p{L}])с\.\s*\d/iu
+
+function isUpperCaseWord(word: string): boolean {
+  return word === word.toUpperCase() && word !== word.toLowerCase()
+}
+
+/** Перед заголовком на той же строке ничего нет, кроме номера страницы. */
+function startsLine(text: string, index: number): boolean {
+  const lineStart = text.lastIndexOf("\n", index - 1) + 1
+  return /^[^\S\n]*(?:\d{1,4}[^\S\n]+)?$/u.test(text.slice(lineStart, index))
+}
+
+/**
+ * Список использованных источников и всё после него до конца текста.
+ * Приложения к этому моменту уже срезаны, поэтому список стоит в конце работы.
+ * Ссылки в тексте вида [1] не трогаются.
+ * Пропускаются: пункт оглавления («Список использованных источников ..... 78»),
+ * упоминание в предложении («приведены в списке литературы», строчными посреди строки),
+ * заголовок в первой половине длинной работы и заголовок, после которого нет описаний источников.
+ */
+export function stripBibliography(text: string): string {
+  let cutAt = -1
+  for (const match of text.matchAll(BIBLIOGRAPHY_HEADING_RE)) {
+    if (match.index == null) continue
+    const heading = match[1] || ""
+    const upper = isUpperCaseWord(heading)
+    const atLineStart = startsLine(text, match.index)
+    const capitalized = heading[0] !== heading[0]?.toLowerCase()
+    // «ЛИТЕРАТУРА» одним словом — только прописными и в начале строки.
+    if (/^литература$/iu.test(heading) ? !(upper && atLineStart) : !(upper || (capitalized && atLineStart))) continue
+    if (text.length > LONG_WORK_CHARS && match.index < text.length * 0.5) continue
+    const after = text.slice(match.index + match[0].length)
+    const restOfLine = after.split("\n", 1)[0] || ""
+    if (TOC_LEADER_NEAR_RE.test(restOfLine.slice(0, 250))) continue
+    if (/^[^\S\n]*[\.…]{2,}/u.test(after) || /^[^\S\n]*\d{1,4}[^\S\n]*$/u.test(restOfLine)) continue
+    if (countTocLeaders(text.slice(Math.max(0, match.index - 800), match.index + 800)) >= 2) continue
+    // Пустой заголовок в конце черновика («процентовки») тоже убираем.
+    if (!BIBLIOGRAPHY_ENTRY_RE.test(after.slice(0, 600)) && after.trim().length > 0) continue
+    cutAt = match.index
+  }
+  if (cutAt < 0) return text
+  return text.slice(0, pageNumberBefore(text, cutAt)).trim()
+}
+
+/**
  * Удаление служебных частей перед проверкой: титул, содержание, приложения,
- * подписи рисунков и таблиц. Главы, введение, ход работы, вывод и заключение остаются.
+ * список использованных источников, подписи рисунков и таблиц.
+ * Главы, введение, ход работы, вывод и заключение остаются. Ссылки вида [1] остаются.
  */
 function cutSections(rawText: string): string | null {
   const withoutTitle = stripTitleBlock(rawText)
-  const withoutSections = stripInlineAppendix(stripFlatContentsBlock(stripContentsAndAppendix(withoutTitle)))
+  const withoutSections = stripBibliography(
+    stripInlineAppendix(stripTocRuns(stripFlatContentsBlock(stripContentsAndAppendix(withoutTitle)))),
+  )
   const joined = stripFigureReferences(withoutSections).trim()
   if (joined.length < 50) return null
   return joined
@@ -395,9 +566,29 @@ export function stripNonContentSections(rawText: string): string {
  * Перенос «рас- пространения» склеивается. «научно- и» не склеивается.
  * Номер страницы в начале страницы PDF убирается. Обрезка разделов от этого не меняется.
  */
+const WRAP_STOP_WORDS = new Set(
+  "а и о у в к с я но по на не от до за из об со ко во ну да же ли бы то для при что как так его все уже или под над без про чем это эта эти тот год лет она они оно мы вы ты два три раз час дня".split(" "),
+)
+
+/** «Характеристик\\nа» и «Альтернат\\nива» — слово разорвано переносом строки PDF. «и далее» не склеивается. */
+function glueWrappedFragments(text: string): string {
+  return text.replace(/(\p{L}{4,})[ \t]*\n[ \t]*(\p{L}{1,3})(?=$|[\s\p{P}])/gu, (all, prev: string, next: string) => {
+    if (!/^\p{Ll}+$/u.test(next)) return all
+    const low = next.toLowerCase()
+    const endingA = low === "а" && prev.length >= 8 && next.length === 1
+    if (WRAP_STOP_WORDS.has(low) && !endingA) return all
+    return prev + next
+  })
+}
+
 export function polishLayout(text: string): string {
-  return text
+  return glueWrappedFragments(text)
     .replace(/(?<=\p{L})-\s+(?=\p{Ll}{3,})/gu, "")
+    // Подпись рисунка, у которой номер перенесён на следующую строку.
+    .replace(
+      /(^|\s)(?:представлен[аыо]?|показан[аыо]?|приведен[аыо]?|изображен[аыо]?|отображен[аыо]?|расположен[аыо]?)(?:[^\S\n]+|\n)(?:на|в)[^\S\n]+(?:рисунк[еа]|рис\.?|таблиц[еа]|табл\.?)[^\S\n]*№?[^\S\n]*\d+(?:\.\d+)?\.?/giu,
+      "$1",
+    )
     // Номер страницы стоит в начале длинной строки PDF. Короткий заголовок «3 Основные» не трогаем.
     .replace(/(^|\n)(?:[ \t]*\d{1,3}(?=[ \t]))+(?=[^\n]{80})/gu, "$1")
 }

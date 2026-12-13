@@ -113,6 +113,8 @@ model Document {
   submittedVia           String?   @map("submitted_via")
   /** Код вида занятия ИИС, например ЛР, ПЗ, ИПР, КуР, ДиР. */
   lessonType             String?   @map("lesson_type")
+  /** Полное название курса СЭО. Для загрузок с сайта пусто. */
+  courseName             String?   @map("course_name")
   /** Локальные источники заимствований записаны и больше не ищутся по текущей базе. */
   localSourcesFrozen     Boolean   @default(false) @map("local_sources_frozen")
   /** Снимок отчёта на момент завершения проверки. Повторное открытие читает его, а не текущую базу. */

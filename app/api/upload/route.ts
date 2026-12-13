@@ -96,6 +96,7 @@ export async function POST(request: NextRequest) {
     normCategory =
       (category || "uncategorized").replace(/[^a-zA-Z0-9а-яА-ЯёЁ_-]/g, "_").trim() || "uncategorized"
     const lessonTypeRaw = String(formData.get("lessonType") || "").trim().slice(0, 16)
+    const courseNameRaw = String(formData.get("courseName") || "").trim().slice(0, 255)
     if (gate.viaMoodle) {
       if (!allowedMoodle.has(normCategory)) normCategory = "lab"
     } else if (normCategory === SEO_CATEGORY) {
@@ -155,6 +156,7 @@ export async function POST(request: NextRequest) {
       localMatches,
       submittedVia: gate.viaMoodle ? "moodle" : null,
       lessonType: gate.viaMoodle ? lessonTypeRaw || null : null,
+      courseName: gate.viaMoodle ? courseNameRaw || null : null,
     })
 
     if (!created.ok) {

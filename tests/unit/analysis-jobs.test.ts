@@ -48,6 +48,28 @@ describe("analysis-jobs", () => {
       expect(result.documentId).toBe(10)
       expect(result.status).toBe("processing")
     }
+    const created = prismaMock.document.create.mock.calls[0]?.[0] as { data?: { courseName?: string | null } }
+    expect(created.data?.courseName ?? null).toBeNull()
+  })
+
+  it("stores the SEO course name and trims it to 255 characters", async () => {
+    prismaMock.document.create.mockResolvedValue({ id: 11 })
+    prismaMock.analysisJob.create.mockResolvedValue({ id: 4 })
+    const longName = `  ${"Дисциплина ".repeat(40)}`
+    const result = await createProcessingDocumentWithJob({
+      title: "Работа",
+      content: "слово ".repeat(60),
+      minhashSignature: Array.from({ length: 128 }, (_, i) => i),
+      shingleCount: 10,
+      category: "lab",
+      userId: "7123456",
+      localPlagiarismPercent: 0,
+      courseName: longName,
+    })
+    expect(result.ok).toBe(true)
+    const created = prismaMock.document.create.mock.calls.at(-1)?.[0] as { data?: { courseName?: string | null } }
+    expect(created.data?.courseName?.length).toBe(255)
+    expect(created.data?.courseName?.startsWith("Дисциплина")).toBe(true)
   })
 
   it("reads analysis state for owner", async () => {
